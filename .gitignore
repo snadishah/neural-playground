@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-subpath/
+test-results/
+test-results-perf/
+playwright-report/
+.artifacts/
+graphify-out/
+*.log
+.DS_Store
+.env*
