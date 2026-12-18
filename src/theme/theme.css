@@ -1,0 +1,51 @@
+/*
+ * The one theme module: every size, color and duration in the app comes from here.
+ * Color means data. Blue is circle, negative and below zero; orange is triangle,
+ * positive and above zero. Controls stay in ink and grey so nothing competes.
+ */
+:root {
+  /* 4 px spacing base */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+
+  --sans: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
+  --mono: 'Commit Mono', ui-monospace, Menlo, monospace;
+  --t-small: 0.8125rem; --t-body: 0.875rem; --t-prose: 0.9375rem; --t-title: 1rem; --t-large: 1.25rem;
+
+  --r-small: 5px; --r-control: 8px; --r-panel: 14px;
+  --control: 36px;
+
+  --quick: 120ms; --move: 180ms; --slow: 220ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  color-scheme: light;
+  --paper: #EEF1F5; --plate: #FFFFFF; --well: #E9ECF1; --press: #DDE1E8;
+  --ink: #14171D; --ink-2: #4A515E; --ink-3: #5F6673;
+  --rule: #DDE1E8; --rule-strong: #868E9C;
+  --action: #14171D; --action-strong: #353B47; --on-action: #FFFFFF; --chosen: #E9ECF1;
+  --danger: #B3261E; --danger-wash: #FCEBEA; --note: #8A3B08;
+
+  --class0: #0F5FE8; --class1: #E05A00;
+  --field0: #86B1FF; --field-mid: #FFFFFF; --field1: #FFB27A; --tile-mid: #FFFFFF;
+  --train: #14171D; --validation: #0A7F74; --baseline: #868E9C;
+  --contour: #14171D;
+  --shadow-stage: 0 0 0 1px rgb(20 23 29 / 0.05), 0 1px 2px rgb(20 23 29 / 0.05), 0 6px 24px rgb(20 23 29 / 0.05);
+  --shadow-float: 0 0 0 1px rgb(20 23 29 / 0.07), 0 2px 6px rgb(20 23 29 / 0.08), 0 16px 44px rgb(20 23 29 / 0.16);
+  --shadow-knob: 0 0 0 1px rgb(20 23 29 / 0.10), 0 1px 2px rgb(20 23 29 / 0.14);
+  --scrim: rgb(20 23 29 / 0.34);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #0E1013; --plate: #17191D; --well: #23262C; --press: #30343C;
+  --ink: #F1F3F6; --ink-2: #B0B7C3; --ink-3: #949CA9;
+  --rule: #2B2F36; --rule-strong: #6F7785;
+  --action: #F1F3F6; --action-strong: #FFFFFF; --on-action: #14171D; --chosen: #2B2F36;
+  --danger: #FF9A90; --danger-wash: #3A1C1A; --note: #F3B27F;
+  --class0: #3F83F8; --class1: #E8692C;
+  --field0: #1F55BE; --field-mid: #17191D; --field1: #A5441A; --tile-mid: #1D2025;
+  --train: #F1F3F6; --validation: #3CC4B4; --baseline: #7D8592;
+  --contour: #F1F3F6;
+  --shadow-stage: 0 0 0 1px rgb(255 255 255 / 0.06);
+  --shadow-float: 0 0 0 1px rgb(255 255 255 / 0.10), 0 16px 44px rgb(0 0 0 / 0.6);
+  --shadow-knob: 0 0 0 1px rgb(255 255 255 / 0.10), 0 1px 2px rgb(0 0 0 / 0.4);
+  --scrim: rgb(0 0 0 / 0.6);
+}
