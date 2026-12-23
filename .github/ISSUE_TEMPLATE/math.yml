@@ -1,0 +1,16 @@
+name: A number or explanation is wrong
+description: The math, a formula or a lesson claim looks incorrect.
+labels: [math]
+body:
+  - type: input
+    id: link
+    attributes: { label: Setup link and step number }
+    validations: { required: true }
+  - type: textarea
+    id: shown
+    attributes: { label: What does the app show? }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What should it be, and how did you compute it?, description: A short PyTorch or NumPy snippet in float64 is ideal. }
+    validations: { required: true }
