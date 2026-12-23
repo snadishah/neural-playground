@@ -1,0 +1,56 @@
+{
+  "machine": {
+    "cpu": "Apple M1",
+    "memoryGB": 8,
+    "node": "v26.13.1",
+    "platform": "darwin arm64"
+  },
+  "method": "Median of five 0.5 s windows of Trainer.stepBatch in Node after warm-up. Includes shuffling, the backward pass and the Adam update; excludes drawing.",
+  "speed": [
+    {
+      "name": "default, 6-6 tanh, batch 16",
+      "parameters": 67,
+      "updatesPerSecond": 73243
+    },
+    {
+      "name": "linear, batch 16",
+      "parameters": 3,
+      "updatesPerSecond": 622058
+    },
+    {
+      "name": "32-32 relu, batch 16",
+      "parameters": 1185,
+      "updatesPerSecond": 10132
+    },
+    {
+      "name": "largest, 5×32 tanh, 1000 points, batch 32",
+      "parameters": 4353,
+      "updatesPerSecond": 1372
+    }
+  ],
+  "surfaceMs": [
+    {
+      "res": 80,
+      "medianMs": 70.35
+    },
+    {
+      "res": 161,
+      "medianMs": 462.9
+    }
+  ],
+  "gradientCheck": {
+    "h": 0.00001,
+    "metric": "|numeric − exact| / max(1, |numeric| + |exact|)",
+    "coordinates": 728,
+    "worst": {
+      "error": 2.9884596373185e-11,
+      "at": "layer 0 b[3] exact=0.5360571684474666 numeric=0.5360571684154269",
+      "activation": "tanh",
+      "hidden": [
+        4,
+        3
+      ],
+      "batch": 1
+    }
+  }
+}

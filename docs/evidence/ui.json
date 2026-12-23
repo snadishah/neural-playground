@@ -1,0 +1,56 @@
+{
+  "machine": {
+    "cpu": "Apple M1",
+    "memoryGB": 8,
+    "browser": "Chromium 161.0.8219.4, headless"
+  },
+  "default": {
+    "pauseMs": {
+      "samples": 40,
+      "median": 15.5,
+      "p95": 17.9,
+      "max": 18
+    },
+    "frameMs": {
+      "samples": 360,
+      "median": 16.7,
+      "p95": 16.7,
+      "max": 16.8
+    },
+    "updatesPerSecond": 58635,
+    "visualUpdatesPerSecond": 14
+  },
+  "largest": {
+    "pauseMs": {
+      "samples": 40,
+      "median": 21.2,
+      "p95": 46.6,
+      "max": 61.6
+    },
+    "frameMs": {
+      "samples": 360,
+      "median": 16.7,
+      "p95": 16.7,
+      "max": 16.8
+    },
+    "updatesPerSecond": 877,
+    "visualUpdatesPerSecond": 14.1
+  },
+  "largestThrottled4x": {
+    "pauseMs": {
+      "samples": 20,
+      "median": 87,
+      "p95": 119.6,
+      "max": 136.6
+    },
+    "frameMs": {
+      "samples": 58,
+      "median": 100,
+      "p95": 133.2,
+      "max": 149.9
+    },
+    "updatesPerSecond": 451,
+    "visualUpdatesPerSecond": 9.7,
+    "note": "DevTools throttling slows the page thread. The training worker is not throttled."
+  }
+}

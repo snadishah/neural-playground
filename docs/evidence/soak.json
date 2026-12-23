@@ -1,0 +1,101 @@
+{
+  "machine": {
+    "cpu": "Apple M1",
+    "memoryGB": 8,
+    "browser": "Chromium 161.0.8219.4, headless"
+  },
+  "tenMinutes": {
+    "pauseMs": 5.1,
+    "finite": true,
+    "samples": [
+      {
+        "minute": 0,
+        "step": 216095,
+        "heapMB": 7.7,
+        "rendererMB": 191.3,
+        "history": 1053,
+        "nodes": 592
+      },
+      {
+        "minute": 1,
+        "step": 2161940,
+        "heapMB": 7.2,
+        "rendererMB": 160.3,
+        "history": 2371,
+        "nodes": 592
+      },
+      {
+        "minute": 2,
+        "step": 4788236,
+        "heapMB": 7,
+        "rendererMB": 170.1,
+        "history": 1455,
+        "nodes": 589
+      },
+      {
+        "minute": 3,
+        "step": 8103172,
+        "heapMB": 6.7,
+        "rendererMB": 155.6,
+        "history": 988,
+        "nodes": 586
+      },
+      {
+        "minute": 4,
+        "step": 10354600,
+        "heapMB": 7.9,
+        "rendererMB": 168.2,
+        "history": 958,
+        "nodes": 592
+      },
+      {
+        "minute": 5,
+        "step": 12257806,
+        "heapMB": 7.4,
+        "rendererMB": 168.2,
+        "history": 2798,
+        "nodes": 598
+      },
+      {
+        "minute": 6,
+        "step": 14465083,
+        "heapMB": 7.3,
+        "rendererMB": 169.9,
+        "history": 2411,
+        "nodes": 604
+      },
+      {
+        "minute": 7,
+        "step": 17727743,
+        "heapMB": 8.2,
+        "rendererMB": 173.4,
+        "history": 2012,
+        "nodes": 589
+      },
+      {
+        "minute": 8,
+        "step": 21920919,
+        "heapMB": 8.4,
+        "rendererMB": 174.5,
+        "history": 345,
+        "nodes": 592
+      },
+      {
+        "minute": 9,
+        "step": 26576143,
+        "heapMB": 7.4,
+        "rendererMB": 183.3,
+        "history": 2842,
+        "nodes": 601
+      },
+      {
+        "minute": 10,
+        "step": 31197575,
+        "heapMB": 7.5,
+        "rendererMB": 170.7,
+        "history": 2394,
+        "nodes": 607
+      }
+    ]
+  }
+}
