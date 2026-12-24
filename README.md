@@ -20,6 +20,8 @@ Watch a small neural network learn, right in your browser, and then open it up t
 
 ## Run it
 
+New to this? [How to run it](HOW-TO-RUN.md) goes through every step from zero.
+
 You need Node 26 (see `.nvmrc`).
 
 ```bash
