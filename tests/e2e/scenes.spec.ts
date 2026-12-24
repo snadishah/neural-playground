@@ -1,20 +1,22 @@
 import { expect, test } from './app.ts';
 
 test('[SUR1] layer toggles hide points and stop them being picked', async ({ app, page }) => {
+  await app.tools();
   const k = await app.get((s) => s.data.train[10]!);
-  const spot = await app.pointAt(k);
-  await page.getByRole('checkbox', { name: 'Training' }).first().click();
+  await page.getByRole('checkbox', { name: 'Practice dots' }).first().click();
   expect(await app.get((s) => s.layers.train)).toBe(false);
+  await page.evaluate(() => scrollTo(0, 0));
+  const spot = await app.pointAt(k);
   await page.mouse.click(spot.x, spot.y);
   expect(await app.get((s) => s.point === null || s.data.val.includes(s.point))).toBe(true);
-  await page.getByRole('checkbox', { name: 'Validation' }).first().click();
+  await page.getByRole('checkbox', { name: 'Test dots' }).first().click();
   expect(await app.get((s) => s.layers)).toEqual({ train: false, validation: false });
 });
 
 test('[SUR6] the map fades to white where the network is unsure', async ({ app, page }) => {
-  await app.open();
-  await page.getByRole('checkbox', { name: 'Training' }).first().click();
-  await page.getByRole('checkbox', { name: 'Validation' }).first().click();
+  await app.tools();
+  await page.getByRole('checkbox', { name: 'Practice dots' }).first().click();
+  await page.getByRole('checkbox', { name: 'Test dots' }).first().click();
   await page.waitForTimeout(200);
   const pixels = await page.evaluate(() => {
     const { surface, view } = window.neuralPlayground!.state;
@@ -39,6 +41,7 @@ test('[SUR6] the map fades to white where the network is unsure', async ({ app, 
 });
 
 test('[SUR2] zoom buttons and Fit change the view and refine the surface', async ({ app }) => {
+  await app.tools();
   const fit = await app.get((s) => s.view);
   await app.button('Zoom in').click();
   expect(await app.get((s) => s.view.half)).toBeCloseTo(fit.half * 0.8, 10);
@@ -46,7 +49,7 @@ test('[SUR2] zoom buttons and Fit change the view and refine the surface', async
   await app.button('Zoom out').click();
   await app.button('Zoom out').click();
   expect(await app.get((s) => s.view.half)).toBeCloseTo(fit.half * 1.25, 10);
-  await app.button('Fit all points').click();
+  await app.button('Fit all dots').click();
   expect(await app.get((s) => s.view)).toEqual(fit);
 });
 
@@ -64,8 +67,8 @@ test('[SUR3] keyboard pans, zooms, fits and clears', async ({ app, page }) => {
   await page.keyboard.press('-');
   await page.keyboard.press('0');
   expect(await app.get((s) => s.view)).toEqual(fit);
-  await app.button('Next point').click();
-  await page.getByTestId('surface').focus();
+  await page.keyboard.press(']');
+  expect(await app.get((s) => s.point)).toBe(0);
   await page.keyboard.press('Escape');
   expect(await app.get((s) => s.point)).toBeNull();
 });
@@ -121,75 +124,78 @@ test('[SUR4] clicks land on the right point after zoom, drag and resize', async 
   await check();
 });
 
-test('[SUR5] hovering reads coordinates and probability', async ({ app, page }) => {
+test('[SUR5] hovering reads the guess for that place', async ({ app, page }) => {
   await app.open();
   const box = (await page.getByTestId('surface').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.locator('.surface .hover-readout')).toContainText('P(triangle)');
+  await expect(page.locator('.surface .hover-readout')).toContainText(/% sure: (circle|triangle)/);
   await page.mouse.move(5, 5);
   await expect(page.locator('.surface .hover-readout')).toHaveCount(0);
 });
 
 test('[PNT1] filters and arrows walk the right points and wrap', async ({ app, page }) => {
   await app.trainFor(2);
+  await app.go('why');
   const filter = page.locator('#point-filter');
   for (const [value, list] of [['train', await app.get((s) => [...s.data.train])], ['validation', await app.get((s) => [...s.data.val])]] as const) {
     await filter.selectOption(value);
     await page.getByTestId('surface').press('Escape');
-    await app.button('Next point').click();
+    await app.button('Next dot').click();
     expect(await app.get((s) => s.point)).toBe(list[0]);
-    await app.button('Previous point').click();
+    await app.button('Previous dot').click();
     expect(await app.get((s) => s.point)).toBe(list.at(-1));
-    await app.button('Next point').click();
+    await app.button('Next dot').click();
     expect(await app.get((s) => s.point)).toBe(list[0]);
-    await app.button('Next point').click();
+    await app.button('Next dot').click();
     expect(await app.get((s) => s.point)).toBe(list[1]);
   }
   await filter.selectOption('wrong');
-  await app.button('Next point').click();
-  await expect(page.getByTestId('point-line')).toContainText('Misclassified');
+  await app.button('Next dot').click();
+  await expect(page.getByTestId('point-line')).toContainText('That is wrong.');
   await filter.selectOption('all');
-  await expect(page.getByTestId('point-count')).toHaveText('240 matches');
+  await expect(page.getByTestId('point-count')).toHaveText('240 dots to choose from.');
 });
 
 test('[PNT2] the point list selects first, middle, last and filtered rows', async ({ app, page }) => {
-  const list = app.dialog('All points');
-  const open = () => app.button('List').click();
+  const list = app.dialog('All dots');
+  await app.go('why');
+  const open = () => app.button('See them as a list').click();
   await open();
-  await app.button('Select point 0').click();
+  await app.button('Choose dot 0').click();
   await expect(list).toBeHidden();
   expect(await app.get((s) => s.point)).toBe(0);
-  await expect(app.button('List')).toBeFocused();
+  await expect(app.button('See them as a list')).toBeFocused();
   await open();
   await app.button('Next page').click();
   await app.button('Next page').click();
   await app.button('Previous page').click();
-  await app.button('Select point 75').click();
+  await app.button('Choose dot 75').click();
   expect(await app.get((s) => s.point)).toBe(75);
   await open();
   for (let i = 0; i < 4; i++) await app.button('Next page').click();
   await expect(app.button('Next page')).toBeDisabled();
-  await app.button('Select point 239').click();
+  await app.button('Choose dot 239').click();
   expect(await app.get((s) => s.point)).toBe(239);
   await open();
-  await list.getByLabel('Which points to step through').selectOption('validation');
+  await list.getByLabel('Which dots to step through').selectOption('validation');
   const k = await app.get((s) => s.data.val[3]!);
   await expect(list.locator('tbody tr')).toHaveCount(50);
-  await app.button(`Select point ${k}`).click();
-  await expect(page.getByTestId('point-line')).toContainText('validation');
+  await app.button(`Choose dot ${k}`).click();
+  await expect(page.getByTestId('point-line')).toContainText('one of the test dots');
 });
 
-test('[NET1] units: click, arrow keys, exact values', async ({ app, page }) => {
+test('[NET1] neurons: click, arrow keys, exact values', async ({ app, page }) => {
   await app.steps(1);
+  await app.go('inside');
   await page.locator('[data-node="0-2"]').click();
   expect(await app.get((s) => s.unit)).toEqual({ l: 0, j: 2 });
   const inspector = page.getByTestId('inspector');
-  await expect(inspector).toContainText('Layer 1, unit 3');
+  await expect(inspector).toContainText('Layer 1, neuron 3');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowRight');
   expect(await app.get((s) => s.unit)).toEqual({ l: 1, j: 3 });
   await expect(page.locator('[data-node="1-3"]')).toBeFocused();
-  await page.getByLabel('Weight from').selectOption({ label: 'unit 5' });
+  await page.getByLabel('Line coming from').selectOption({ label: 'neuron 5' });
   const w = await app.get((s) => s.frame!.weights[1]![3 * 6 + 4]!);
   const shown = (await page.getByTestId('incoming-weight').innerText()).replace('−', '-');
   expect(Math.abs(Number(shown) - w)).toBeLessThan(1e-5);
@@ -197,66 +203,70 @@ test('[NET1] units: click, arrow keys, exact values', async ({ app, page }) => {
   expect(await app.get((s) => s.unit)).toBeNull();
   await page.locator('[data-node="2-0"]').focus();
   await page.keyboard.press('Enter');
-  await expect(inspector).toContainText('Output unit');
-  await app.button('Done').click();
+  await expect(inspector).toContainText('Last neuron');
+  await app.button('Show the whole network').click();
   expect(await app.get((s) => s.unit)).toBeNull();
 });
 
 test('[NET2] lines show and select their weight', async ({ app, page }) => {
+  await app.go('inside');
   const line = await page.locator('.edge-hit').first().evaluate((e) => {
     const r = (e as SVGLineElement).getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   });
   await page.mouse.move(line.x, line.y);
-  await expect(page.locator('.network .hover-readout')).toContainText('Weight x₁ → Layer 1, unit 1:');
+  await expect(page.locator('.network .hover-readout')).toContainText('across → layer 1, neuron 1: strength');
   await page.mouse.click(line.x, line.y);
   expect(await app.get((s) => [s.weight, s.unit])).toEqual([{ l: 0, j: 0, i: 0 }, { l: 0, j: 0 }]);
 });
 
-test('[NET3] table view offers the same selection and Trace this weight', async ({ app, page }) => {
-  await app.choose('Network view', 'Table');
-  await expect(page.getByRole('region', { name: 'Units' }).locator('tbody tr')).toHaveCount(13);
-  for (const [name, unit] of [['Layer 1, unit 1', { l: 0, j: 0 }], ['Layer 2, unit 1', { l: 1, j: 0 }], ['Output unit', { l: 2, j: 0 }]] as const) {
+test('[NET3] table view offers the same selection and Follow this line', async ({ app, page }) => {
+  await app.choose('Network view', 'Numbers');
+  await expect(page.getByRole('region', { name: 'Neurons' }).locator('tbody tr')).toHaveCount(13);
+  for (const [name, unit] of [['Layer 1, neuron 1', { l: 0, j: 0 }], ['Layer 2, neuron 1', { l: 1, j: 0 }], ['Last neuron', { l: 2, j: 0 }]] as const) {
     await app.button(name).click();
     expect(await app.get((s) => s.unit)).toEqual(unit);
   }
-  await page.getByLabel('Weight from').selectOption({ label: 'unit 2' });
-  await app.button('Trace this weight').click();
+  await page.getByLabel('Line coming from').selectOption({ label: 'neuron 2' });
+  await app.button('Follow this line').click();
   await expect.poll(() => app.get((s) => s.trace !== null)).toBe(true);
   expect(await app.get((s) => s.weight)).toEqual({ l: 2, j: 0, i: 1 });
-  await app.choose('Network view', 'Diagram');
+  await app.button('Next').click();
   await expect(page.locator('.edge.on-path')).toHaveCount(3);
 });
 
-test('[CRV1] chart selector, legend, log scale, tooltip and arrow keys', async ({ app, page }) => {
+test('[CRV1] chart selector, legend, zoom, tooltip and arrow keys', async ({ app, page }) => {
   await app.trainFor(6);
-  const side = page.locator('.chart-side');
+  const side = page.getByRole('group', { name: 'Lines shown' });
   await expect(page.locator('.chart path.curve')).toHaveCount(2);
-  await side.getByRole('checkbox', { name: 'Training' }).click();
+  await side.getByRole('checkbox', { name: 'Practice dots' }).click();
   await expect(page.locator('.chart path.curve')).toHaveCount(1);
-  await side.getByRole('checkbox', { name: 'Validation' }).click();
+  await side.getByRole('checkbox', { name: 'Test dots' }).click();
   await expect(page.locator('.chart path.curve')).toHaveCount(0);
-  await side.getByRole('checkbox', { name: 'Training' }).click();
-  await side.getByRole('checkbox', { name: 'Log scale' }).click();
-  await expect(page.locator('.chart .axis-title').last()).toHaveText('loss (nats)');
-  await app.choose('Chart', 'Accuracy');
+  await side.getByRole('checkbox', { name: 'Practice dots' }).click();
   await expect(page.locator('.chart')).toContainText('100%');
-  await expect(side.getByText('Log scale')).toHaveCount(0);
-  await app.choose('Chart', 'Gradient');
+  await expect(side.getByText('Zoom in on small values')).toHaveCount(0);
+  await app.choose('Chart', 'Mistake score');
+  const line = () => page.locator('.chart path.curve').first().getAttribute('d');
+  const plain = await line();
+  await side.getByRole('checkbox', { name: 'Zoom in on small values' }).click();
+  await expect.poll(line).not.toBe(plain);
+  await app.choose('Chart', 'Corrections');
   await expect(page.locator('.chart path.curve')).toHaveCount(1);
-  await expect(page.getByTestId('chart-summary')).toContainText('norm');
-  await app.choose('Chart', 'Loss');
+  await expect(page.locator('.chart-tools')).toContainText('asked for a change');
+  await app.choose('Chart', 'Mistake score');
 
+  await page.locator('.chart').scrollIntoViewIfNeeded();
   const box = (await page.locator('.chart').boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + 40);
-  await expect(page.locator('.tooltip')).toContainText('Training');
+  await expect(page.locator('.tooltip')).toContainText('Practice dots');
   await page.mouse.move(5, 5);
   await expect(page.locator('.tooltip')).toHaveCount(0);
   await page.locator('.chart').focus();
   await page.keyboard.press('Home');
-  await expect(page.locator('.tooltip')).toContainText('Epoch 0.0, step 0');
+  await expect(page.locator('.tooltip')).toContainText('Round 0.0, small step 0');
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.tooltip')).toContainText('step 11');
+  await expect(page.locator('.tooltip')).toContainText('small step 11');
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Escape');
@@ -265,21 +275,20 @@ test('[CRV1] chart selector, legend, log scale, tooltip and arrow keys', async (
 
 test('[TRC1] every step shows real numbers and Back never trains', async ({ app, page }) => {
   await app.steps(5);
-  await app.button('Trace').click();
+  await app.follow();
   await page.getByRole('checkbox', { name: 'Show the math' }).click();
-  await expect.poll(() => app.get((s) => s.trace !== null)).toBe(true);
   const frozen = JSON.stringify(await app.weights());
-  const names = ['Inputs', 'Weighted sum', 'Activation', 'Prediction', 'Loss', 'Backward', 'Batch gradient', 'Update'];
-  const main = page.locator('.trace-main');
+  const names = ['The dot goes in', 'Add it all up', 'Bend the total', 'Make a guess', 'How wrong was it?', 'Send the blame back', 'Ask a few more dots', 'Change the line'];
+  const panel = page.locator('.trace');
   for (const [i, name] of names.entries()) {
-    await page.getByRole('button', { name: new RegExp(`${i + 1}\\s*${name}$`) }).click();
-    await expect(main.getByRole('heading')).toHaveText(name);
+    await app.button(`${i + 1} ${name}`).click();
+    await expect(panel.getByRole('heading')).toHaveText(name);
     await expect(page.getByTestId('trace-plain')).toContainText(/\d|blame/);
-    await expect(main.locator('.equation')).toHaveCount(2);
-    await expect(main.locator('.equation').last().locator('.katex').first()).toBeVisible();
-    await expect(main.locator('.katex-error')).toHaveCount(0);
+    await expect(panel.locator('.equation')).toHaveCount(2);
+    await expect(panel.locator('.equation').last().locator('.katex').first()).toBeVisible();
+    await expect(panel.locator('.katex-error')).toHaveCount(0);
   }
-  await expect(app.button('Forward')).toHaveCount(0);
+  await expect(app.button('Next')).toHaveCount(0);
   for (let i = 0; i < 7; i++) await app.button('Back').click();
   await expect(app.button('Back')).toBeDisabled();
   expect(await app.get((s) => s.traceFrame)).toBe(0);
@@ -287,61 +296,59 @@ test('[TRC1] every step shows real numbers and Back never trains', async ({ app,
   expect(await app.step()).toBe(5);
 });
 
-test('[TRC2] weight picker, new point, stale notice and retrace', async ({ app, page }) => {
+test('[TRC2] line picker, another dot, stale notice and following again', async ({ app, page }) => {
   await app.steps(2);
-  await app.button('Trace').click();
+  await app.follow();
   await page.getByRole('checkbox', { name: 'Show the math' }).click();
-  const picker = page.getByRole('group', { name: 'Traced weight' });
-  await picker.getByLabel('In layer').selectOption({ label: 'Layer 2' });
-  await picker.getByLabel('To unit').selectOption({ label: 'Unit 3' });
-  await picker.getByLabel('From').selectOption({ label: 'Unit 4' });
+  const picker = page.getByRole('group', { name: 'Line being followed' });
+  await picker.getByLabel('In layer').selectOption({ label: 'layer 2' });
+  await picker.getByLabel('To neuron').selectOption({ label: 'neuron 3' });
+  await picker.getByLabel('From').selectOption({ label: 'neuron 4' });
   expect(await app.get((s) => s.weight)).toEqual({ l: 1, j: 2, i: 3 });
   const next = await app.get((s) => s.trace!.updates.W[1]![2 * 6 + 3]!.next);
   const shown = (await page.getByTestId('new-weight').innerText()).replace('−', '-');
   expect(Math.abs(Number(shown) - next)).toBeLessThan(1e-5);
   const was = await app.get((s) => s.trace!.point.index);
-  await app.button('Next point').click();
+  await page.locator('#main').focus();
+  await page.keyboard.press(']');
   await expect.poll(() => app.get((s) => s.trace!.point.index)).not.toBe(was);
-  await app.button('Step epoch').click();
-  await expect(page.getByText('The model is now at step 11.')).toBeVisible();
-  await app.button('Trace step 11').click();
+  await page.keyboard.press('e');
+  await expect(page.getByText('The network has moved on to small step 11.')).toBeVisible();
+  await app.button('Follow it again from here').click();
   await expect(page.getByText('Frozen at step 11')).toBeVisible();
-  await app.button('Close trace').click();
-  expect(await app.get((s) => [s.trace, s.panel])).toEqual([null, 'curves']);
+  await app.button('Choose another dot').click();
+  expect(await app.get((s) => s.trace)).toBeNull();
+  await expect(page.getByRole('heading', { name: 'Choose a dot' })).toBeVisible();
 });
 
-test('[TRC3] tracing during training pauses first', async ({ app, page }) => {
+test('[TRC3] following a dot during training pauses first', async ({ app }) => {
   await app.button('Train').click();
-  await app.button('Trace').click();
-  await expect(page.getByText('Frozen at step')).toBeVisible();
+  await app.follow();
   expect(await app.get((s) => s.phase)).toBe('paused');
 });
 
-test('[TRC5] a live change refreshes an open trace without leaving Compare', async ({ app }) => {
+test('[TRC5] leaving the page closes the story and coming back starts a new one', async ({ app, page }) => {
   await app.steps(1);
-  await app.button('Trace').click();
-  await expect.poll(() => app.get((s) => s.trace !== null)).toBe(true);
-  await app.choose('Results view', 'Compare runs');
-  const next = await app.get((s) => s.trace!.updates.W[0]![0]!.next);
-  await app.field('Learning rate', '0.5');
-  await app.closeSettings();
-  await expect.poll(() => app.get((s) => s.trace!.updates.W[0]![0]!.next)).not.toBe(next);
-  expect(await app.get((s) => s.panel)).toBe('compare');
-  await app.button('Close trace').click();
-  expect(await app.get((s) => [s.trace, s.panel])).toEqual([null, 'compare']);
+  await app.follow();
+  await app.button('3 Bend the total').click();
+  await app.go('inside');
+  expect(await app.get((s) => s.trace)).toBeNull();
+  await app.go('why');
+  await expect(page.getByRole('heading', { name: 'Choose a dot' })).toBeVisible();
+  await app.follow();
+  await expect(page.getByText('Step 1 of 8')).toBeVisible();
 });
 
 test('[TRC4] one SGD step matches the shown rule', async ({ app }) => {
-  await app.choose('Optimizer', 'SGD');
-  await app.field('Learning rate', '0.5');
-  await app.field('L2 penalty', '0.1');
-  await app.closeSettings();
-  await app.button('Trace').click();
-  await expect.poll(() => app.get((s) => s.trace !== null)).toBe(true);
+  await app.choose('Method', 'Simple (SGD)');
+  await app.field('Correction size', '0.5');
+  await app.field('Smoothing', '0.1');
+  await app.follow();
   const u = await app.get((s) => s.trace!.updates.W[0]![0]!);
   expect(u.gradient).toBe(u.dataGradient + 0.1 * u.old);
   expect(u.next).toBe(u.old - 0.5 * u.gradient);
-  await app.button('Apply one batch').click();
+  await app.lastStep();
+  await app.button('Make this change').click();
   await expect.poll(() => app.step()).toBe(1);
   expect((await app.weights())[0]![0]).toBe(u.next);
 });

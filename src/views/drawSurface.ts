@@ -17,6 +17,8 @@ export interface Scene {
   readonly layers: { readonly train: boolean; readonly validation: boolean };
   readonly point: number | null;
   readonly batch: ReadonlySet<number> | null;
+  /** Leaves out the thin lines of equal certainty, for first-time visitors. */
+  readonly simple?: boolean;
 }
 
 const LEVELS = [0.1, 0.25, 0.75, 0.9];
@@ -42,7 +44,7 @@ export function drawSurface(ctx: CanvasRenderingContext2D, side: number, scene: 
     ctx.strokeStyle = t.contour;
     ctx.globalAlpha = 0.32;
     ctx.lineWidth = 0.9;
-    for (const level of LEVELS) strokeContour(ctx, size, view, surface, level);
+    if (!scene.simple) for (const level of LEVELS) strokeContour(ctx, size, view, surface, level);
     ctx.globalAlpha = 1;
     if (scene.ghost) {
       ctx.setLineDash([3, 4]);

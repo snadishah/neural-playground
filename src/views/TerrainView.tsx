@@ -131,7 +131,7 @@ export default function TerrainView({ width, height, flat }: { width: number; he
   return (
     <div className="terrain" style={{ width, height }}>
       <canvas ref={canvas} data-testid="terrain" style={{ width, height }} tabIndex={0} role="application"
-        aria-label="3D probability landscape. Arrow keys turn and tilt, plus and minus zoom, 0 resets the camera, Escape clears the selection."
+        aria-label="The map as hills. Arrow keys turn and tilt it, plus and minus zoom, 0 resets the view, Escape clears the chosen dot."
         aria-describedby="surface-summary" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
         onPointerCancel={() => (drag.current = null)} onKeyDown={onKey} />
       <span ref={high} className="post" aria-hidden="true">100%</span>

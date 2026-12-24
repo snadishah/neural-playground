@@ -19,6 +19,8 @@ export interface Lesson {
   readonly title: string;
   readonly question: string;
   readonly minutes: number;
+  /** The picture that shows this experiment best. */
+  readonly view: 'map' | 'network';
   readonly steps: readonly LessonStep[];
 }
 
@@ -29,7 +31,7 @@ const done = (s: State, setup: Setup, until: number) => same(s, setup) && s.phas
 const waiting = (s: State, setup: Setup, until: number): Verdict => ({
   ok: false,
   measured: same(s, setup) && s.frame
-    ? `Epoch ${s.frame.completedEpochs} of ${until}.`
+    ? `Round ${s.frame.completedEpochs} of ${until}.`
     : 'Not measured yet.',
 });
 
@@ -55,124 +57,127 @@ const { epochs } = EXPERIMENTS;
 
 const pinned = (setup: Setup) => (s: State): Verdict => {
   const ok = s.baseline !== null && changedKeys(s.baseline.checkpoint.state.setup, setup).length === 0;
-  return { ok, measured: ok ? 'Pinned. Its curves stay on the chart.' : 'Not pinned yet.' };
+  return { ok, measured: ok ? 'Kept. The next run will be compared with this one.' : 'Not kept yet.' };
 };
 
 export const LESSONS: readonly Lesson[] = [
   {
     id: 'xor',
     title: 'One straight line is not enough',
-    question: 'Why does a linear classifier fail on XOR?',
+    question: 'Some patterns cannot be split with a ruler. What does a network need to split them?',
     minutes: 3,
+    view: 'map',
     steps: [
       {
         kind: 'predict',
-        prompt: 'Each class fills two opposite corners. A network with no hidden layer can only draw one straight line. How many points could the best possible line get right?',
+        prompt: 'Circles fill two opposite corners, triangles fill the other two. A network with no hidden neurons can only draw one straight border. How many dots could the best straight border get right?',
         options: [{ id: 'half', text: 'Never more than half' }, { id: 'most', text: 'About three quarters' }, { id: 'all', text: 'All of them' }],
         answer: 'most',
       },
       {
-        kind: 'measure', action: 'Train the linear model',
-        prompt: `Train the linear model for ${epochs.xor} epochs and watch where it puts its line.`,
+        kind: 'measure', action: 'Train without hidden neurons',
+        prompt: `Train the simplest network for ${epochs.xor} rounds and watch where it puts its border.`,
         run: { setup: xor, until: epochs.xor },
         check: (s) => (done(s, xor, epochs.xor) && s.frame
-          ? { ok: s.frame.metrics.trainAcc < 0.8, measured: `${pct(s.frame.metrics.trainAcc)} of training points correct. Loss is ${num(s.frame.metrics.trainLoss)}, and a coin flip scores 0.693.` }
+          ? { ok: s.frame.metrics.trainAcc < 0.8, measured: `It gets ${pct(s.frame.metrics.trainAcc)} of the practice dots right. Its mistake score is ${num(s.frame.metrics.trainLoss)}, and flipping a coin scores 0.693.` }
           : waiting(s, xor, epochs.xor)),
-        hints: ['The loss barely moves because every corner pulls the line in a different direction.', 'Trace any point. The batch gradient is small because errors from opposite corners cancel.'],
+        hints: ['The score barely moves because every corner pulls the border in a different direction.', 'Corrections from opposite corners cancel each other out, so it hardly changes at all.'],
       },
       {
-        kind: 'measure', action: 'Pin as baseline', prompt: 'Keep this result so you can compare against it.', run: 'pin', check: pinned(xor),
-        hints: ['The Compare runs tab under the map lists what differs between the two runs.'],
+        kind: 'measure', action: 'Keep this run', prompt: 'Keep this result, so you can compare the next one with it.', run: 'pin', check: pinned(xor),
+        hints: ['The Compare page shows the kept run and the newest run side by side.'],
       },
       {
-        kind: 'measure', action: 'Add 4 tanh units and train',
-        prompt: 'Now change one thing: add a single hidden layer of 4 tanh units. Same seed, same points.',
+        kind: 'measure', action: 'Add 4 neurons and train',
+        prompt: 'Now change one thing: add a layer of 4 neurons that can bend (the bend is called tanh). The dots stay exactly the same.',
         run: { setup: bent, until: epochs.xor },
         check: (s) => (done(s, bent, epochs.xor) && s.frame
-          ? { ok: s.frame.metrics.trainAcc >= 0.97, measured: `${pct(s.frame.metrics.trainAcc)} of training points and ${pct(s.frame.metrics.valAcc)} of validation points correct.` }
+          ? { ok: s.frame.metrics.trainAcc >= 0.97, measured: `It gets ${pct(s.frame.metrics.trainAcc)} of the practice dots and ${pct(s.frame.metrics.valAcc)} of the test dots right.` }
           : waiting(s, bent, epochs.xor)),
-        hints: ['Each hidden unit contributes one bend. Hover the lines in the diagram to see which inputs it mixes.'],
+        hints: ['Each neuron adds one bend to the border. Open Look inside to see what each one contributes.'],
       },
       {
         kind: 'explain',
         text: [
-          'The best single line isolates one corner and gives up on another, so it gets about three quarters right. Training does worse than that, because it lowers the average loss and a cautious 50% everywhere is nearly as good.',
-          'Hidden units first bend the plane into new coordinates. In those coordinates the two classes sit on opposite sides of one line, which is all the output unit needs.',
+          'The best straight border cuts off one corner and gives up on another, so it gets about three quarters right. The network does even worse, because saying “fifty-fifty” everywhere gives nearly the same average mistake score.',
+          'Hidden neurons bend the map first. After bending, the circles and triangles really are on opposite sides of one line, and that is all the last neuron needs. Experts call this pattern XOR.',
         ],
       },
     ],
   },
   {
     id: 'relu',
-    title: 'The unit that stopped listening',
-    question: 'How can a ReLU unit go permanently quiet?',
+    title: 'The neuron that stopped listening',
+    question: 'Correct a network too hard and some of its neurons switch off for good. How?',
     minutes: 4,
+    view: 'network',
     steps: [
       {
         kind: 'predict',
-        prompt: 'A ReLU outputs zero when its input is negative. Suppose one large update makes that input negative for every training point. What happens to the unit next?',
-        options: [{ id: 'recovers', text: 'The next batches pull it back' }, { id: 'stuck', text: 'It gets no gradient and stays off' }, { id: 'negative', text: 'It starts sending negative values' }],
+        prompt: 'These neurons (called ReLU) pass on nothing when their total is below zero. Suppose one huge correction pushes a neuron’s total below zero for every practice dot. What happens to it next?',
+        options: [{ id: 'recovers', text: 'The next corrections pull it back' }, { id: 'stuck', text: 'It gets no corrections and stays off' }, { id: 'negative', text: 'It starts passing on negative numbers' }],
         answer: 'stuck',
       },
       {
-        kind: 'measure', action: 'Train with learning rate 3',
-        prompt: `Train 8 ReLU units with a learning rate of 3, far too high, for ${epochs.relu} epochs.`,
+        kind: 'measure', action: 'Train with huge corrections',
+        prompt: `Train 8 of these neurons for ${epochs.relu} rounds with corrections 100 times too big (correction size 3).`,
         run: { setup: hot, until: epochs.relu },
         check: (s) => {
           if (!done(s, hot, epochs.relu)) return waiting(s, hot, epochs.relu);
           const off = inactiveUnits(s).length;
-          return { ok: off > 0, measured: `${off} of 8 units are off for all ${s.data.train.length} training points.` };
+          return { ok: off > 0, measured: `${off} of 8 neurons are off for all ${s.data.train.length} practice dots.` };
         },
-        hints: ['Units that are off for every training point are struck through in the diagram.'],
+        hints: ['Neurons that are off for every practice dot are crossed out in the picture.'],
       },
       {
         kind: 'measure', action: 'Show me one',
-        prompt: 'Trace a weight that feeds one of the struck-through units and read its batch gradient.',
+        prompt: 'Look at one line that feeds a crossed-out neuron. How big will its next correction be?',
         run: 'find-inactive',
         check: (s) => {
           const { trace, weight } = s;
-          if (!trace || !weight) return { ok: false, measured: 'No trace open.' };
-          if (!inactiveUnits(s).some((u) => u.l === weight.l && u.j === weight.j)) return { ok: false, measured: 'The traced weight feeds a unit that still responds.' };
+          if (!trace || !weight) return { ok: false, measured: 'No line chosen yet.' };
+          if (!inactiveUnits(s).some((u) => u.l === weight.l && u.j === weight.j)) return { ok: false, measured: 'This line feeds a neuron that still responds.' };
           const g = trace.updates.W[weight.l]![weight.j * trace.net.sizes[weight.l]! + weight.i]!.gradient;
-          return { ok: g === 0, measured: `Batch gradient is ${g === 0 ? 'exactly 0' : num(g)}. This weight will not move.` };
+          return { ok: g === 0, measured: `The blame reaching this line is ${g === 0 ? 'exactly 0' : num(g)}, so it will not change.` };
         },
-        hints: ['Click a struck-through unit, then choose Trace this weight.', 'Step 7, Batch gradient, shows the number the optimizer will use.'],
+        hints: ['The picture now shows only the path of that line.', 'Open Follow a dot to walk through the same line step by step.'],
       },
       {
-        kind: 'measure', action: 'Train with learning rate 0.03',
-        prompt: 'Start over from the same weights with a learning rate 100 times smaller.',
+        kind: 'measure', action: 'Train with small corrections',
+        prompt: 'Start over from exactly the same place, with corrections 100 times smaller (0.03).',
         run: { setup: calm, until: epochs.relu },
         check: (s) => {
           if (!done(s, calm, epochs.relu)) return waiting(s, calm, epochs.relu);
           const off = inactiveUnits(s).length;
-          return { ok: off === 0, measured: `${off} of 8 units are off.` };
+          return { ok: off === 0, measured: `${off} of 8 neurons are off.` };
         },
-        hints: ['Same seed means the same starting weights and the same batches. Only the step size changed.'],
+        hints: ['The start and the order of the dots are identical. Only the size of the corrections changed.'],
       },
       {
         kind: 'explain',
         text: [
-          'The slope of a ReLU is zero for negative input. Backpropagation multiplies by that slope, so an inactive unit receives a gradient of exactly zero from every point, and plain gradient descent leaves it where it is.',
-          'Smaller steps, careful initial weights, or an activation with some slope everywhere all make this less likely. A few inactive units are not always harmful. A whole layer of them blocks learning.',
+          'Blame travels back through a neuron only while it is switched on. A neuron that is off for every dot receives a blame of exactly zero, so nothing ever changes it back.',
+          'Smaller corrections make this less likely, and so does a different kind of bend. A few switched-off neurons are often harmless. A whole layer of them stops all learning. Experts call these dead ReLUs.',
         ],
       },
     ],
   },
   {
     id: 'overfit',
-    title: 'Memorizing the noise',
-    question: 'When does a larger network do worse?',
+    title: 'Learning by heart is not learning',
+    question: 'A bigger network can do worse on dots it has never seen. When does that happen?',
     minutes: 4,
+    view: 'map',
     steps: [
       {
         kind: 'predict',
-        prompt: `This network has ${parameterCount(large.hidden).toLocaleString('en')} parameters and only 40 noisy training points. As training continues, what will the validation loss do?`,
-        options: [{ id: 'falls', text: 'Fall along with training loss' }, { id: 'turns', text: 'Fall, then climb' }, { id: 'flat', text: 'Stay flat' }],
+        prompt: `This network has ${parameterCount(large.hidden).toLocaleString('en')} numbers to adjust, but only 40 messy practice dots. As it practises more and more, what will happen to its mistake score on the test dots?`,
+        options: [{ id: 'falls', text: 'It keeps falling' }, { id: 'turns', text: 'It falls, then climbs' }, { id: 'flat', text: 'It stays flat' }],
         answer: 'turns',
       },
       {
-        kind: 'measure', action: `Train for ${epochs.overfit} epochs`,
-        prompt: 'Train it and compare the two lines on the chart.',
+        kind: 'measure', action: `Train for ${epochs.overfit} rounds`,
+        prompt: 'Train it and watch the border twist itself around single dots.',
         run: { setup: large, until: epochs.overfit },
         check: (s) => {
           if (!done(s, large, epochs.overfit) || !s.frame) return waiting(s, large, epochs.overfit);
@@ -180,34 +185,34 @@ export const LESSONS: readonly Lesson[] = [
           const best = s.history.reduce((a, b) => (b.valLoss < a.valLoss ? b : a));
           return {
             ok: trainLoss < 0.05 && valLoss > 2 * best.valLoss,
-            measured: `Training loss is ${num(trainLoss)}. Validation loss reached ${num(best.valLoss)} at epoch ${Math.round(best.epoch)}, then climbed to ${num(valLoss)}.`,
+            measured: `On practice dots its mistake score is only ${num(trainLoss)}. On test dots it reached ${num(best.valLoss)} at round ${Math.round(best.epoch)}, then climbed to ${num(valLoss)}.`,
           };
         },
-        hints: ['Look for small islands in the surface that exist only to capture one point.', 'Switch the chart to Accuracy. It changes far less than the loss, because the loss also punishes misplaced confidence.'],
+        hints: ['Look for small islands of color that exist only to catch one dot.', 'The chart below shows the moment the two lines part.'],
       },
       {
-        kind: 'measure', action: 'Pin as baseline', prompt: 'Keep this run for comparison.', run: 'pin', check: pinned(large),
-        hints: ['Baseline curves are drawn thinner on the same axes.'],
+        kind: 'measure', action: 'Keep this run', prompt: 'Keep this run, so you can compare the next one with it.', run: 'pin', check: pinned(large),
+        hints: ['The kept run stays on the chart as a thin grey line.'],
       },
       {
-        kind: 'measure', action: 'Add an L2 penalty and train',
-        prompt: 'Same network, same points, plus an L2 penalty of 0.03 that charges for large weights.',
+        kind: 'measure', action: 'Add smoothing and train',
+        prompt: 'Same network, same dots, plus smoothing of 0.03. It pulls every line’s strength toward zero.',
         run: { setup: restrained, until: epochs.overfit },
         check: (s) => {
           if (!done(s, restrained, epochs.overfit) || !s.frame) return waiting(s, restrained, epochs.overfit);
           const before = s.baseline?.checkpoint.history.at(-1)?.valLoss;
           const { valLoss, trainLoss } = s.frame.metrics;
           return before === undefined
-            ? { ok: false, measured: 'Pin the first run to compare against it.' }
-            : { ok: valLoss < before, measured: `Validation loss is ${num(valLoss)}, down from ${num(before)}. Training loss is higher, at ${num(trainLoss)}.` };
+            ? { ok: false, measured: 'Keep the first run to compare with it.' }
+            : { ok: valLoss < before, measured: `The mistake score on test dots is ${num(valLoss)}, down from ${num(before)}. On practice dots it is higher, at ${num(trainLoss)}.` };
         },
-        hints: ['Compare line widths in the diagram. The penalty keeps most weights small.'],
+        hints: ['Open Look inside. Smoothing keeps most lines thin.'],
       },
       {
         kind: 'explain',
         text: [
-          'With enough parameters, the network can wrap its boundary around single noisy points. Training loss keeps falling, but those details do not repeat in new data, and each confident mistake on a validation point costs a lot.',
-          'The penalty made training loss worse and validation loss better. More data, a smaller network or stopping at the lowest validation loss can help in the same way. This is one seed on one small dataset, so try others before drawing a general rule.',
+          'A big network can wrap its border around single messy dots. Its score on practice dots keeps improving, but those details do not repeat in new dots, and being sure and wrong costs a lot. Experts call this overfitting.',
+          'Smoothing made it worse on practice dots and better on test dots, which is what counts. More dots, a smaller network or stopping earlier can help in the same way. This is one small example, so try others before you call it a rule.',
         ],
       },
     ],

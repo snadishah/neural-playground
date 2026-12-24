@@ -8,13 +8,13 @@ import { fixed, percent, precise, whole } from './format.ts';
 import { scaleLinear, scaleLog } from './scales.ts';
 import { Button, Check, Segmented, useSize } from './ui.tsx';
 
-const METRICS: Record<Metric, { series: Series[]; unit: string; show: (x: number) => string }> = {
-  loss: { series: ['trainLoss', 'valLoss'], unit: 'loss (nats)', show: (x) => fixed(x) },
-  accuracy: { series: ['trainAcc', 'valAcc'], unit: 'correct', show: (x) => percent(x, 1) },
-  gradient: { series: ['gradNorm'], unit: 'gradient norm', show: (x) => precise(x, 3) },
+const METRICS: Record<Metric, { series: Series[]; unit: string; about: string; show: (x: number) => string }> = {
+  loss: { series: ['trainLoss', 'valLoss'], unit: 'mistake score', about: 'How wrong it is, counting how sure it was. Lower is better. Textbooks call this the loss.', show: (x) => fixed(x) },
+  accuracy: { series: ['trainAcc', 'valAcc'], unit: 'dots right', about: 'The share of dots it gets right. Higher is better.', show: (x) => percent(x, 1) },
+  gradient: { series: ['gradNorm'], unit: 'size of correction asked for', about: 'How strongly the last handful of dots asked for a change. It usually shrinks as the network learns. Textbooks call this the gradient.', show: (x) => precise(x, 3) },
 };
 const NAMES: Record<Series, string> = {
-  trainLoss: 'Training', valLoss: 'Validation', trainAcc: 'Training', valAcc: 'Validation', gradNorm: 'Last batch',
+  trainLoss: 'Practice dots', valLoss: 'Test dots', trainAcc: 'Practice dots', valAcc: 'Test dots', gradNorm: 'Last small step',
 };
 const KIND: Record<Series, string> = {
   trainLoss: 'train', trainAcc: 'train', gradNorm: 'train', valLoss: 'validation', valAcc: 'validation',
@@ -46,7 +46,7 @@ export function Curves() {
   const [cursor, setCursor] = useState<number | null>(null);
   const [measure, { width, height }] = useSize<HTMLDivElement>();
   const clip = useId();
-  const { series, unit, show } = METRICS[metric];
+  const { series, unit, about, show } = METRICS[metric];
   const visible = useMemo(() => METRICS[metric].series.filter((k) => !hidden.includes(k)), [metric, hidden]);
   const withBaseline = baseline !== null && !hidden.includes('baseline');
 
@@ -96,9 +96,18 @@ export function Curves() {
   };
 
   return (
-    <div className="curves">
+    <section className="curves" aria-labelledby="curves-title">
+      <header className="section-head">
+        <h3 id="curves-title">How it learned over time</h3>
+        <RewindStatus />
+      </header>
+      <div className="chart-tools">
+        <Segmented compact label="Chart" value={metric} onChange={(m) => actions.set({ metric: m })}
+          options={[{ value: 'accuracy', label: 'Dots right' }, { value: 'loss', label: 'Mistake score' }, { value: 'gradient', label: 'Corrections' }]} />
+        <p className="note">{about}</p>
+      </div>
       <div className="tape">
-      <div className="chart" ref={measure} role="group" tabIndex={0} aria-label="Learning curves. Left and right arrows read values." onKeyDown={onKey} onBlur={() => setCursor(null)}
+      <div className="chart" ref={measure} role="group" tabIndex={0} aria-label="Learning chart. Left and right arrows read values." onKeyDown={onKey} onBlur={() => setCursor(null)}
         onPointerDown={(e) => {
           if (e.button !== 0 || empty) return;
           dragging.current = true;
@@ -130,10 +139,10 @@ export function Curves() {
                 <g key={v} transform={`translate(${plot.x(v)} ${plot.h})`}><line y2="5" className="axis" /><text y="17" textAnchor={plot.x(v) > plot.w - 12 ? 'end' : 'middle'} dx={plot.x(v) > plot.w - 12 ? PAD.right : 0}>{v.toLocaleString('en')}</text></g>
               ))}
               <line y1={plot.h} y2={plot.h} x2={plot.w} className="axis" />
-              <text x="-10" y={plot.h + 17} textAnchor="end" className="axis-title">epoch</text>
+              <text x="-10" y={plot.h + 17} textAnchor="end" className="axis-title">round</text>
               {events.map((e, i) => (
                 <g key={i} transform={`translate(${plot.x(e.epoch)} 0)`} className="event">
-                  <line y2={plot.h} /><path d={`M-4 ${plot.h}h8l-4 -6z`} /><title>{`Epoch ${fixed(e.epoch, 1)}: ${SETUP_LABELS[e.key]} ${e.from} → ${e.to}`}</title>
+                  <line y2={plot.h} /><path d={`M-4 ${plot.h}h8l-4 -6z`} /><title>{`Round ${fixed(e.epoch, 1)}: ${SETUP_LABELS[e.key]} ${e.from} → ${e.to}`}</title>
                 </g>
               ))}
               <text x="7" y="9" className="axis-title">{unit}</text>
@@ -158,35 +167,32 @@ export function Curves() {
         )}
         {at && plot && (
           <div className="tooltip" style={plot.x(at.epoch) > plot.w / 2 ? { right: width - PAD.left - plot.x(at.epoch) + 12 } : { left: PAD.left + plot.x(at.epoch) + 12 }} role="status">
-            <strong>Epoch {fixed(at.epoch, 1)}, step {whole(at.step)}</strong>
+            <strong>Round {fixed(at.epoch, 1)}, small step {whole(at.step)}</strong>
             {visible.map((k) => <span key={k}>{NAMES[k]} <b className="num">{show(at[k])}</b></span>)}
-            {baseAt && visible.map((k) => <span key={`b${k}`}>Baseline {NAMES[k].toLowerCase()} <b className="num">{show(baseAt[k])}</b></span>)}
+            {baseAt && visible.map((k) => <span key={`b${k}`}>Kept run, {NAMES[k].toLowerCase()} <b className="num">{show(baseAt[k])}</b></span>)}
           </div>
         )}
-        {empty && <p className="chart-empty">The learning curve draws itself here. Afterward you can drag along it to rewind.</p>}
+        {empty && <p className="chart-empty">Nothing here yet. Press Train and the chart draws itself.</p>}
       </div>
       {plot && <Timeline lastEpoch={lastEpoch} style={{ marginLeft: PAD.left - THUMB, width: plot.w + THUMB * 2 }} />}
       </div>
-      <div className="chart-side">
-        <Segmented compact label="Chart" value={metric} onChange={(m) => actions.set({ metric: m })}
-          options={[{ value: 'loss', label: 'Loss' }, { value: 'accuracy', label: 'Accuracy' }, { value: 'gradient', label: 'Gradient' }]} />
-        <div className="series" role="group" aria-label="Lines shown">
-          {series.map((k) => (
-            <Check key={k} checked={!hidden.includes(k)} onChange={() => actions.toggleSeries(k)}>
-              <svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" className={`curve ${KIND[k]}`} /></svg>
-              {NAMES[k]}<b className="num">{latest ? show(latest[k]) : '–'}</b>
-            </Check>
-          ))}
-          {baseline && (
-            <Check checked={withBaseline} onChange={() => actions.toggleSeries('baseline')}>
-              <svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" className="curve baseline" /></svg>Baseline
-            </Check>
-          )}
-          {metric !== 'accuracy' && <Check checked={log} onChange={() => setLog(!log)}>Log scale</Check>}
-        </div>
-        {phase !== 'training' && <p className="note" data-testid="chart-summary">{summarize(history, metric, show, true)}</p>}
+      <p className="note">Drag the handle to go back to any moment. The map goes back with it.</p>
+      <div className="series" role="group" aria-label="Lines shown">
+        {series.map((k) => (
+          <Check key={k} checked={!hidden.includes(k)} onChange={() => actions.toggleSeries(k)}>
+            <svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" className={`curve ${KIND[k]}`} /></svg>
+            {NAMES[k]} <b className="num">{latest ? show(latest[k]) : '–'}</b>
+          </Check>
+        ))}
+        {baseline && (
+          <Check checked={withBaseline} onChange={() => actions.toggleSeries('baseline')}>
+            <svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" className="curve baseline" /></svg>Kept run
+          </Check>
+        )}
+        {metric !== 'accuracy' && <Check checked={log} onChange={() => setLog(!log)}>Zoom in on small values</Check>}
+        {phase !== 'training' && !empty && <p className="note" data-testid="chart-summary">{summarize(history, metric, show, true)}</p>}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -210,21 +216,16 @@ function Timeline({ lastEpoch, style }: { lastEpoch: number; style: React.CSSPro
   const replaying = useStore((s) => s.replaying);
   const ready = phase === 'paused' && (tape?.length ?? 0) > 1;
   const usable = ready || phase === 'training';
-  const walk = (direction: -1 | 1) => {
-    const marks = tape ?? [];
-    const next = direction < 0 ? marks.findLast((m) => m.step < step) : marks.find((m) => m.step > step);
-    if (next) actions.rewind(next.step === newest ? null : next.step);
-  };
   return (
     <div className="timeline">
-      <Button look="quiet" icon={replaying ? 'pause' : 'replay'} aria-label={replaying ? 'Stop replay' : 'Replay training'} title={replaying ? 'Stop replay' : 'Replay training from its saved steps'}
-        disabled={!ready} why={phase === 'training' ? 'Pause first' : 'Train first, then replay it'} onClick={actions.replay} />
-      <input type="range" aria-label="Rewind training" aria-valuetext={`Epoch ${fixed(epoch, 1)}, step ${whole(step)} of ${whole(newest)}`} min={0} max={lastEpoch} step="any" value={Math.min(epoch, lastEpoch)}
+      <Button look="quiet" icon={replaying ? 'pause' : 'replay'} aria-label={replaying ? 'Stop replay' : 'Play it back'} title={replaying ? 'Stop replay' : 'Play your run back from the start'}
+        disabled={!ready} why={phase === 'training' ? 'Pause first' : 'Train first, then play it back'} onClick={actions.replay} />
+      <input type="range" aria-label="Go back in time" aria-valuetext={`Round ${fixed(epoch, 1)}, small step ${whole(step)} of ${whole(newest)}`} min={0} max={lastEpoch} step="any" value={Math.min(epoch, lastEpoch)}
         style={{ ...style, '--fill': `${(Math.min(epoch, lastEpoch) / lastEpoch) * 100}%` } as React.CSSProperties} aria-disabled={!usable}
         onChange={(e) => { if (usable) rewindToEpoch(Number(e.target.value)); }}
         onKeyDown={(e) => {
           const keys: Record<string, () => void> = {
-            ArrowLeft: () => walk(-1), ArrowDown: () => walk(-1), ArrowRight: () => walk(1), ArrowUp: () => walk(1),
+            ArrowLeft: () => actions.rewindBy(-1), ArrowDown: () => actions.rewindBy(-1), ArrowRight: () => actions.rewindBy(1), ArrowUp: () => actions.rewindBy(1),
             Home: () => actions.rewind(tape?.[0]?.step ?? 0), End: () => actions.rewind(null),
           };
           const run = keys[e.key];
@@ -236,30 +237,30 @@ function Timeline({ lastEpoch, style }: { lastEpoch: number; style: React.CSSPro
   );
 }
 
-/** Shown beside the tabs while an earlier state is on show. */
-export function RewindStatus() {
+/** Shown above the chart while an earlier state is on show. */
+function RewindStatus() {
   const text = useStore((s) => {
     const { frame } = s;
     if (!frame || frame.rewoundFrom === null) return null;
-    return `Showing step ${frame.step.toLocaleString('en')} of ${frame.rewoundFrom.toLocaleString('en')}`;
+    return `Showing small step ${frame.step.toLocaleString('en')} of ${frame.rewoundFrom.toLocaleString('en')}`;
   });
   if (!text) return null;
   return (
     <div className="rewind-status">
       <p role="status" data-testid="rewind-status">{text}</p>
-      <Button onClick={() => actions.rewind(null)}>Back to newest</Button>
+      <Button onClick={() => actions.rewind(null)}>Back to now</Button>
     </div>
   );
 }
 
 function summarize(history: readonly HistoryPoint[], metric: Metric, show: (x: number) => string, brief = false): string {
   const last = history.at(-1);
-  if (!last || last.step === 0) return 'Nothing recorded yet. Press Train or step once.';
+  if (!last || last.step === 0) return 'Nothing recorded yet.';
   const { series } = METRICS[metric];
   const now = series.map((k) => `${NAMES[k].toLowerCase()} ${show(last[k])}`).join(', ');
-  if (metric === 'gradient') return `Epoch ${fixed(last.epoch, 1)}: norm ${show(last.gradNorm)}.`;
+  if (metric === 'gradient') return `Round ${fixed(last.epoch, 1)}: ${show(last.gradNorm)}.`;
   const key = metric === 'loss' ? 'valLoss' : 'valAcc';
   const best = history.reduce((a, b) => ((metric === 'loss' ? b[key] < a[key] : b[key] > a[key]) ? b : a));
   // The current numbers already stand beside the chart, so the visible note skips them.
-  return `${brief ? '' : `Epoch ${fixed(last.epoch, 1)}: ${now}. `}Best validation ${show(best[key])} at epoch ${fixed(best.epoch, 1)}.`;
+  return `${brief ? '' : `Round ${fixed(last.epoch, 1)}: ${now}. `}Best on test dots: ${show(best[key])}, at round ${fixed(best.epoch, 1)}.`;
 }

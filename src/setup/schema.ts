@@ -5,15 +5,15 @@ import { DATASETS } from '../datasets/index.ts';
 
 /** Accepted range for every numeric setting. The UI, URLs and files all use it. */
 export const LIMITS = {
-  n: { min: 40, max: 1000, step: 20, label: 'Points' },
-  noise: { min: 0, max: 0.6, step: 0.01, label: 'Noise' },
-  trainFrac: { min: 0.5, max: 0.9, step: 0.05, label: 'Training share' },
-  seed: { min: 0, max: 999999, step: 1, label: 'Seed' },
-  lr: { min: 0.0001, max: 10, step: 0.0001, label: 'Learning rate' },
-  l2: { min: 0, max: 0.3, step: 0.0001, label: 'L2 penalty' },
-  batchSize: { min: 1, max: 256, step: 1, label: 'Batch size' },
-  units: { min: 1, max: 32, step: 1, label: 'Units' },
-  layers: { min: 0, max: 5, step: 1, label: 'Hidden layers' },
+  n: { min: 40, max: 1000, step: 20, label: 'Number of dots' },
+  noise: { min: 0, max: 0.6, step: 0.01, label: 'Messiness' },
+  trainFrac: { min: 0.5, max: 0.9, step: 0.05, label: 'Dots for practice' },
+  seed: { min: 0, max: 999999, step: 1, label: 'Shuffle number' },
+  lr: { min: 0.0001, max: 10, step: 0.0001, label: 'Correction size' },
+  l2: { min: 0, max: 0.3, step: 0.0001, label: 'Smoothing' },
+  batchSize: { min: 1, max: 256, step: 1, label: 'Dots per correction' },
+  units: { min: 1, max: 32, step: 1, label: 'Neurons in a layer' },
+  layers: { min: 0, max: 5, step: 1, label: 'Layers' },
 } as const;
 
 type LimitKey = keyof typeof LIMITS;
@@ -29,17 +29,17 @@ const whole = (key: LimitKey) =>
   v.pipe(real(key), v.integer(`${LIMITS[key].label} must be a whole number`));
 
 export const SetupSchema = v.object({
-  dataset: v.picklist(DATASETS, `Dataset must be one of ${DATASETS.join(', ')}`),
+  dataset: v.picklist(DATASETS, `Pattern must be one of ${DATASETS.join(', ')}`),
   n: whole('n'),
   noise: real('noise'),
   trainFrac: real('trainFrac'),
   seed: whole('seed'),
   hidden: v.pipe(
-    v.array(whole('units'), 'Hidden layers must be a list'),
-    v.maxLength(LIMITS.layers.max, `Use at most ${LIMITS.layers.max} hidden layers`),
+    v.array(whole('units'), 'Layers must be a list'),
+    v.maxLength(LIMITS.layers.max, `Use at most ${LIMITS.layers.max} layers`),
   ),
-  activation: v.picklist(ACTIVATIONS, `Activation must be one of ${ACTIVATIONS.join(', ')}`),
-  optimizer: v.picklist(OPTIMIZERS, `Optimizer must be one of ${OPTIMIZERS.join(', ')}`),
+  activation: v.picklist(ACTIVATIONS, `Bend must be one of ${ACTIVATIONS.join(', ')}`),
+  optimizer: v.picklist(OPTIMIZERS, `Method must be one of ${OPTIMIZERS.join(', ')}`),
   lr: real('lr'),
   l2: real('l2'),
   batchSize: whole('batchSize'),
@@ -59,19 +59,19 @@ export type LiveKey = (typeof LIVE_KEYS)[number];
 export type LivePatch = Partial<Pick<Setup, LiveKey>>;
 
 export const SETUP_LABELS: Record<keyof Setup, string> = {
-  dataset: 'Dataset', n: 'Points', noise: 'Noise', trainFrac: 'Training share', seed: 'Seed',
-  hidden: 'Hidden layers', activation: 'Activation', optimizer: 'Optimizer',
-  lr: 'Learning rate', l2: 'L2 penalty', batchSize: 'Batch size',
+  dataset: 'Pattern', n: 'Number of dots', noise: 'Messiness', trainFrac: 'Dots for practice', seed: 'Shuffle number',
+  hidden: 'Neurons', activation: 'Bend', optimizer: 'Method',
+  lr: 'Correction size', l2: 'Smoothing', batchSize: 'Dots per correction',
 };
 
-export const DATASET_NAMES: Record<Setup['dataset'], string> = { moons: 'Moons', xor: 'XOR', circles: 'Circles', blobs: 'Blobs', spirals: 'Spirals' };
+export const DATASET_NAMES: Record<Setup['dataset'], string> = { moons: 'Moons', xor: 'Corners', circles: 'Rings', blobs: 'Blobs', spirals: 'Spirals' };
 export const ACTIVATION_NAMES: Record<Setup['activation'], string> = { relu: 'ReLU', tanh: 'Tanh', sigmoid: 'Sigmoid', linear: 'Linear' };
-export const OPTIMIZER_NAMES: Record<Setup['optimizer'], string> = { sgd: 'SGD', adam: 'Adam' };
+export const OPTIMIZER_NAMES: Record<Setup['optimizer'], string> = { sgd: 'Simple (SGD)', adam: 'Smart (Adam)' };
 
 export function formatSetting<K extends keyof Setup>(key: K, value: Setup[K]): string {
   if (key === 'hidden') {
     const hidden = value as Setup['hidden'];
-    return hidden.length === 0 ? 'none (linear)' : hidden.join(' × ');
+    return hidden.length === 0 ? 'none' : hidden.join(' × ');
   }
   if (key === 'trainFrac') return `${Math.round((value as number) * 100)}%`;
   if (key === 'dataset') return DATASET_NAMES[value as Setup['dataset']];

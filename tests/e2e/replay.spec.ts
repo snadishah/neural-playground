@@ -1,6 +1,6 @@
 import { App, expect, test } from './app.ts';
 
-const slider = (app: App) => app.page.getByRole('slider', { name: 'Rewind training' });
+const slider = (app: App) => app.page.getByRole('slider', { name: 'Go back in time' });
 const rewound = (app: App) => app.get((s) => s.frame?.rewoundFrom ?? null);
 
 test('[RWD1] rewinding shows the exact weights of that step', async ({ app, page }) => {
@@ -12,12 +12,12 @@ test('[RWD1] rewinding shows the exact weights of that step', async ({ app, page
   for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
   await expect.poll(() => app.step()).toBe(2);
   expect(await app.weights()).toEqual(second);
-  await expect(page.getByTestId('rewind-status')).toHaveText('Showing step 2 of 5');
+  await expect(page.getByTestId('rewind-status')).toHaveText('Showing small step 2 of 5');
   await page.keyboard.press('Home');
   await expect.poll(() => app.step()).toBe(0);
   await page.keyboard.press('ArrowRight');
   await expect.poll(() => app.step()).toBe(1);
-  await app.button('Back to newest').click();
+  await app.button('Back to now').click();
   await expect.poll(() => rewound(app)).toBeNull();
   expect(await app.weights()).toEqual(newest);
   await expect(page.getByTestId('rewind-status')).toHaveCount(0);
@@ -26,6 +26,7 @@ test('[RWD1] rewinding shows the exact weights of that step', async ({ app, page
 test('[RWD2] dragging the chart rewinds, and training from there keeps the longer run', async ({ app, page }) => {
   await app.trainFor(8);
   const [longer, full] = [await app.get((s) => s.recordId), await app.step()];
+  await page.locator('.chart').scrollIntoViewIfNeeded();
   const box = (await page.locator('.chart').boundingBox())!;
   await page.mouse.move(box.x + box.width - 40, box.y + 40);
   await page.mouse.down();
@@ -35,7 +36,7 @@ test('[RWD2] dragging the chart rewinds, and training from there keeps the longe
   const from = await app.step();
   expect(from).toBeGreaterThan(0);
   expect(from).toBeLessThan(full);
-  await app.button('Step batch').click();
+  await app.button('One small step').click();
   await expect.poll(() => app.get((s) => [s.frame!.step, s.frame!.rewoundFrom])).toEqual([from + 1, null]);
   expect(await app.get((s) => s.history.every((p) => p.step <= s.frame!.step))).toBe(true);
   expect(await app.get((s) => s.recordId)).not.toBe(longer);
@@ -52,14 +53,14 @@ test('[RWD3] replay plays recorded steps in order and ends on the newest', async
     const watch = () => { const { frame } = window.neuralPlayground!.state; if (frame && seen.at(-1) !== frame.step) seen.push(frame.step); requestAnimationFrame(watch); };
     watch();
   });
-  await app.button('Replay training').click();
+  await app.button('Play it back').click();
   await expect.poll(() => app.get((s) => s.replaying)).toBe(false);
   await expect.poll(() => rewound(app)).toBeNull();
   expect(await app.page.evaluate(() => (window as any).seen)).toEqual([6, 0, 1, 2, 3, 4, 5, 6]);
   expect(await app.weights()).toEqual(newest);
-  await app.button('Replay training').click();
+  await app.button('Play it back').click();
   await app.button('Stop replay').click();
-  await expect(app.button('Replay training')).toBeEnabled();
+  await expect(app.button('Play it back')).toBeEnabled();
 });
 
 test('[RWD4] rewinding never overwrites the saved run', async ({ app, page }) => {
@@ -70,18 +71,19 @@ test('[RWD4] rewinding never overwrites the saved run', async ({ app, page }) =>
   await expect.poll(() => app.step()).toBe(0);
   await page.waitForTimeout(1200);
   expect(await app.get((s) => s.runs.map((r) => r.checkpoint.state.step))).toEqual([4]);
-  await app.choose('Dataset', 'XOR');
+  await app.choose('Pattern', 'Corners');
   await expect(app.dialog('Start a new run?')).toBeVisible();
-  await app.button('Save and start new').click();
+  await app.button('Save it and start new').click();
   await expect.poll(() => app.get((s) => s.frame?.setup.dataset)).toBe('xor');
   expect(await app.get((s) => s.runs.map((r) => r.checkpoint.state.step))).toEqual([4]);
 });
 
 test('[REL1] the landscape turns by drag and keys, and picks the point under the pointer', async ({ app, page }) => {
   await app.trainFor(3);
-  await app.choose('Surface shape', '3D');
+  await app.choose('Map shape', '3D');
   const land = page.getByTestId('terrain');
   await expect(land).toBeVisible();
+  await land.scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);
   const look = async () => (await land.screenshot()).toString('base64');
   const home = await look();
@@ -111,30 +113,31 @@ test('[REL1] the landscape turns by drag and keys, and picks the point under the
   expect(await app.get((s) => s.point)).toBeNull();
   await page.keyboard.press('+');
   expect(await app.get((s) => s.view.half)).toBeLessThan(1.8);
-  await app.button('Fit all points').click();
-  await app.choose('Surface shape', 'Flat');
+  await app.button('Fit all dots').click();
+  await app.choose('Map shape', 'Flat');
   await expect(page.getByTestId('surface')).toBeVisible();
 });
 
-test('[NET4] pointing at a unit shows its response on the map', async ({ app, page }) => {
+test('[NET4] pointing at a neuron shows what it says on the map', async ({ app, page }) => {
   await app.steps(1);
+  await app.go('inside');
   const map = page.getByTestId('surface');
   const status = page.getByTestId('surface-status');
   const look = async () => (await map.screenshot()).toString('base64');
   const before = await look();
   await page.locator('[data-node="0-2"]').hover();
-  await expect(status).toHaveText('Showing only layer 1, unit 3');
+  await expect(status).toHaveText('What layer 1, neuron 3 says about every place');
   await expect.poll(look).not.toBe(before);
   await page.mouse.move(5, 5);
-  await expect(status).toContainText('of 240 correct');
+  await expect(status).toContainText('of 240 dots right');
   await expect.poll(look).toBe(before);
 });
 
-test('[FLW1] a signal crosses the network when Trace advances, unless motion is reduced', async ({ app, page }) => {
+test('[FLW1] a signal crosses the network when a dot is followed, unless motion is reduced', async ({ app, page }) => {
   const pictures = () => page.evaluate(async () => {
     const canvas = document.querySelector<HTMLCanvasElement>('.unit-pictures')!;
     const seen = new Set<string>();
-    [...document.querySelectorAll<HTMLElement>('.trace button')].find((b) => b.textContent === 'Forward')!.click();
+    [...document.querySelectorAll<HTMLElement>('.trace button')].find((b) => b.textContent === 'Next')!.click();
     const start = performance.now();
     while (performance.now() - start < 500) {
       await new Promise(requestAnimationFrame);
@@ -142,56 +145,46 @@ test('[FLW1] a signal crosses the network when Trace advances, unless motion is 
     }
     return seen.size;
   });
-  await app.button('Trace').click();
-  await expect(app.button('Forward')).toBeVisible();
+  await app.follow();
+  await app.button('5 How wrong was it?').click(); // the next step sends the blame back through the network
+  await expect(page.locator('.unit-pictures')).toBeVisible();
+  await page.waitForTimeout(400);
   expect(await pictures()).toBeGreaterThan(3);
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await app.button('5 How wrong was it?').click();
   await page.waitForTimeout(100);
-  await app.button('Forward').click();
   expect(await pictures()).toBe(1);
 });
 
-test('[POP1] setup panels open under their button and give focus back', async ({ app, page }) => {
-  const chip = app.button(/^Network /);
-  await chip.focus();
-  await page.keyboard.press('Enter');
-  const panel = page.getByRole('region', { name: 'Network settings' });
-  await expect(panel).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(app.button('Fewer units in layer 1')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(panel).toHaveCount(0);
-  await expect(chip).toBeFocused();
-  await app.settings('Data');
-  await app.settings('Learning');
-  await expect(page.locator('.popover-panel')).toHaveCount(1);
-  await app.closeSettings();
-});
 
-test('[TIP1] tips follow the visitor and can be switched off and on', async ({ app, page }) => {
-  const tip = page.getByTestId('guide');
-  await expect(tip).toContainText('Press Train');
-  await app.trainFor(1);
-  await expect(tip).toContainText('Click any point');
-  await app.button('Next point').click();
-  await expect(tip).toContainText('Press Trace');
-  await app.button('Hide tips').click();
-  await expect(tip).toHaveCount(0);
-  await page.reload();
-  await expect.poll(() => app.get((s) => s.phase)).toMatch(/idle|paused/);
-  await expect(tip).toHaveCount(0);
-  await app.button('Help and data').click();
-  await page.getByRole('checkbox', { name: 'Show tips along the top' }).click();
-  await page.keyboard.press('Escape');
-  await expect(tip).toBeVisible();
+test('[TIP1] the line above Train says what to do next', async ({ app, page }) => {
+  const now = page.getByTestId('now');
+  await expect(now).toContainText('Press Train');
+  await app.button('Train').click();
+  await expect(now).toContainText('then press Pause');
+  await app.button('Pause').click();
+  await expect(now).toContainText(/mistakes|memorized|learned the pattern/);
+  await slider(app).focus();
+  await page.keyboard.press('Home');
+  await expect(now).toContainText('You went back in time');
 });
 
 test('[MTH1] plain words come first and the math is one click away', async ({ app, page }) => {
-  await app.button('Trace').click();
+  await app.follow();
   await expect(page.getByTestId('trace-plain')).toContainText('goes in as two numbers');
   await expect(page.locator('.trace .equation')).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Show the math' }).click();
   await expect(page.locator('.trace .equation')).toHaveCount(2);
-  await app.button('Close trace panel').click();
+  await app.button('Choose another dot').click();
   expect(await app.get((s) => [s.trace, s.prefs.math])).toEqual([null, true]);
+});
+
+test('[RWD5] going back to the very beginning and training on keeps the longer run', async ({ app, page }) => {
+  await app.steps(4);
+  await slider(app).focus();
+  await page.keyboard.press('Home'); // at once, before the pause has had time to save by itself
+  await expect.poll(() => app.get((s) => [s.frame?.step, s.frame?.rewoundFrom])).toEqual([0, 4]);
+  await app.button('One small step').click();
+  await app.button('Open longer run').click();
+  await expect.poll(() => app.step()).toBe(4);
 });

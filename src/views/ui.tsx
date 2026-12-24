@@ -29,6 +29,7 @@ const ICONS = {
   trash: <path d="M4 5.5h12M8 5.5v-2h4v2M5.5 5.5l.7 11h7.6l.7-11M8.5 8.5v5M11.5 8.5v5" />,
   flask: <><path d="M8 3.5v4.6L4.2 15a1.2 1.2 0 0 0 1 1.7h9.6a1.2 1.2 0 0 0 1-1.7L12 8.1V3.5M6.8 3.5h6.4M6 12.5h8" /></>,
   replay: <><path d="M3.8 10a6.2 6.2 0 1 0 2.1-4.7L3.8 7.2M3.8 3.6v3.6h3.6" /><path d="M8.6 7.6v4.8l3.8-2.4z" fill="currentColor" stroke="none" /></>,
+  route: <><circle cx="4.5" cy="14.5" r="2" /><circle cx="15.5" cy="5.5" r="2" /><path d="M6.5 14.5h4a2.6 2.6 0 0 0 0-5.2H9a2.4 2.4 0 0 1 0-3.8h4.5" /></>,
   down: <path d="m5.5 8 4.5 4.5L14.5 8" />,
   check: <path d="m4 10.5 4 4 8-9" />,
   alert: <><path d="M10 3.5 17.5 16.5h-15zM10 8.5v3.5M10 14.2v.1" /></>,
@@ -202,60 +203,20 @@ export function NumberField({ label, hint, value, limits, scale, integer = false
   );
 }
 
-/**
- * A button that opens a small panel right under it. The page stays usable, so
- * the effect of a setting is visible while the panel is open.
- */
-export function Popover({ label, value, picture, children }: { label: string; value: string; picture?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const outside = (e: Event) => {
-      const target = e.target as Element;
-      // Dialogs and messages opened from the panel are still part of using it.
-      if (!root.current?.contains(target) && !target.closest?.('[role="dialog"], .scrim, .toaster')) setOpen(false);
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('focusin', outside);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('focusin', outside);
-    };
-  }, [open]);
-  return (
-    <div className="popover" ref={root} onKeyDown={(e) => {
-      if (e.key !== 'Escape' || !open || e.defaultPrevented) return;
-      e.stopPropagation();
-      setOpen(false);
-      trigger.current?.focus();
-    }}>
-      <button type="button" ref={trigger} className="chip" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
-        {picture}
-        <span className="chip-text"><span className="chip-label">{label}</span><span className="chip-value">{value}</span></span>
-        <Icon name="down" size={14} />
-      </button>
-      {open && <div className="popover-panel" id={id} role="region" aria-label={`${label} settings`}>{children}</div>}
-    </div>
-  );
-}
-
 /** Modal built on Radix for focus trapping, Escape and focus return. */
 /** The page control that led to the open dialogs, for when the direct opener is gone. */
 let lastOutside: HTMLElement | null = null;
 
-export function Modal({ open, onClose, title, description, children, kind = 'center', wide = false }: {
+export function Modal({ open, onClose, title, description, children, kind = 'center' }: {
   open: boolean; onClose: () => void; title: string; description?: ReactNode; children: ReactNode;
-  kind?: 'center' | 'side' | 'sheet'; wide?: boolean;
+  kind?: 'center' | 'side';
 }) {
   const opener = useRef<HTMLElement | null>(null);
   return (
     <RadixDialog.Root open={open} onOpenChange={(next) => !next && onClose()}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className="scrim" />
-        <RadixDialog.Content className={`modal ${kind} ${wide ? 'wide' : ''}`} {...(description ? {} : { 'aria-describedby': undefined })}
+        <RadixDialog.Content className={`modal ${kind}`} {...(description ? {} : { 'aria-describedby': undefined })}
           onOpenAutoFocus={() => {
             opener.current = document.activeElement as HTMLElement;
             if (!opener.current.closest('[role="dialog"]')) lastOutside = opener.current;

@@ -16,7 +16,7 @@ test('[INV1] every control in every state is in the matrix, and the reverse', as
     navigator.clipboard.writeText = () => Promise.reject(new Error('denied'));
   });
   const app = new App(page);
-  await app.open();
+  await app.open('./');
   const found = new Map<string, Set<string>>();
   const visit = async (state: string) => {
     const tree = await page.locator('body').ariaSnapshot();
@@ -32,78 +32,112 @@ test('[INV1] every control in every state is in the matrix, and the reverse', as
   };
   const escape = () => page.keyboard.press('Escape');
 
-  await visit('First launch');
-  for (const name of ['Data', 'Network', 'Learning'] as const) {
-    await app.settings(name);
-    await visit(`${name} settings`);
+  for (let part = 1; part <= 7; part++) {
+    await visit(`Introduction, part ${part}`);
+    if (part < 7) await app.button('Next').click();
+    if (part === 2) {
+      await app.button('Train').click();
+      await page.waitForTimeout(300);
+      await app.button('Pause').click();
+      await expect(app.button('Train more')).toBeVisible();
+      await visit('Introduction, trained a little');
+    }
   }
-  await escape();
+  await app.button('Start training').click();
+  await visit('Train, before training');
+  await app.go('compare');
+  await visit('Compare, nothing trained');
+  await app.go('train');
   await app.button('Train').click();
   await visit('Training');
+  await page.waitForTimeout(400);
   await app.button('Pause').click();
   await expect.poll(() => app.get((s) => s.phase)).toBe('paused');
-  await visit('Paused');
-  await app.button('Replay training').click();
+  await app.tools();
+  await page.getByTestId('surface').focus();
+  await page.keyboard.press(']');
+  await visit('Paused, dot chosen');
+  await app.choose('Chart', 'Mistake score');
+  await visit('Mistake score');
+  await app.choose('Chart', 'Corrections');
+  await visit('Corrections');
+  await app.choose('Chart', 'Dots right');
+  await app.button('Play it back').click();
   await expect(app.button('Stop replay')).toBeVisible();
   await visit('Replaying');
   await app.button('Stop replay').click();
-  await expect(app.button('Back to newest')).toBeVisible();
-  await visit('Rewound');
-  await app.button('Back to newest').click();
-  await app.choose('Surface shape', '3D');
+  await expect(app.button('Back to now')).toBeVisible();
+  await visit('Back in time');
+  await app.button('One small step').click();
+  await expect(app.button('Open longer run')).toBeVisible();
+  await visit('Took a new path');
+  await app.choose('Map shape', '3D');
   await expect(page.getByTestId('terrain')).toBeVisible();
-  await visit('Landscape');
-  await app.choose('Surface shape', 'Flat');
-  await app.choose('Results view', 'Compare runs');
-  await visit('Compare, no baseline');
-  await app.button('Pin this run as baseline').click();
-  await expect(app.button('Unpin')).toBeVisible();
+  await visit('Hills');
+  await app.choose('Map shape', 'Flat');
+  await app.go('compare');
+  await visit('Compare, nothing kept');
+  await app.button('Keep this run').click();
+  await expect(app.button('Stop comparing')).toBeVisible();
   await visit('Compare');
-  await app.choose('Results view', 'Learning curve');
-  await visit('Curves with baseline');
-  await app.button('Next point').click();
-  await app.button('Trace').click();
-  await expect(app.button('Apply one batch')).toBeVisible();
-  await visit('Trace');
-  await page.getByRole('checkbox', { name: 'Show the math' }).click();
-  await app.button('Step batch').click();
-  await expect(app.button(/^Trace step/)).toBeVisible();
-  await visit('Stale trace');
-  await app.choose('Network view', 'Table');
-  await app.button('Layer 1, unit 1').click();
-  await visit('Unit table and inspector');
-  await app.choose('Dataset', 'XOR');
-  await expect(app.dialog('Start a new run?')).toBeVisible();
-  await visit('New run dialog');
-  await escape();
-  for (const [open, name] of [['Saved runs', 'Saved runs'], ['List', 'All points'], ['Help and data', 'Help and data'], ['Labs', 'Labs'], ['Share setup', 'Share setup']] as const) {
-    await app.button(open).click();
-    await expect(app.dialog(name)).toBeVisible();
-    await visit(name);
-    if (name === 'Help and data') { await app.button('Delete all local data').click(); await visit('Confirm delete'); }
-    if (name === 'Labs') { await app.choose('Lab', 'Attention'); await visit('Attention lab'); }
-    if (name === 'Share setup') await app.button('Close Share setup').click();
-    else await escape();
-    await expect(app.dialog(name)).toBeHidden();
-  }
-  await app.button('Saved runs').click();
-  await app.button(/^Delete Two/).first().click();
-  await escape();
-  await visit('After deleting a run');
-  await app.button('Reset').click();
-  await expect(app.button('Undo reset')).toBeVisible();
-  await visit('After reset');
+  await app.go('train');
+  await visit('Chart with a kept run');
 
-  await page.getByLabel('Speed').selectOption('max');
-  await app.button('Experiments').click();
-  await visit('Experiment list');
-  for (const [title, answer] of [['One straight', 'All of them'], ['The unit that', 'It starts sending negative values'], ['Memorizing', 'Stay flat']] as const) {
+  await app.go('inside');
+  await visit('Look inside');
+  await app.choose('Network view', 'Numbers');
+  await app.button('Layer 1, neuron 1').click();
+  await visit('Numbers and one neuron');
+  await app.go('why');
+  await visit('Choose a dot');
+  await app.button('See them as a list').click();
+  await expect(app.dialog('All dots')).toBeVisible();
+  await visit('All dots');
+  await escape();
+  await app.follow();
+  await visit('Following');
+  await page.getByRole('checkbox', { name: 'Show the math' }).click();
+  await app.lastStep();
+  await visit('Following, last step with math');
+  await app.button('Make this change').click();
+  await expect(app.button('Follow it again from here')).toBeVisible();
+  await visit('Change made');
+
+  for (const name of ['The dots', 'The network', 'How it learns'] as const) {
+    await app.settings(name);
+    await visit(`Change it: ${name}`);
+  }
+  await app.button('Copy a link to this setup').click();
+  await expect(app.dialog('Copy this link')).toBeVisible();
+  await visit('Copy this link');
+  await app.button('Close Copy this link').click();
+  await app.choose('Pattern', 'Corners');
+  await expect(app.dialog('Start a new run?')).toBeVisible();
+  await visit('Start a new run?');
+  await escape();
+  await app.button('Help').click();
+  await visit('Help');
+  await app.button('Delete all my data').click();
+  await visit('Confirm delete');
+  await escape();
+  await app.go('compare');
+  await app.button(/^Delete Two/).first().click();
+  await visit('After deleting a run');
+  await app.go('train');
+  await app.button('Start over').click();
+  await expect(app.button('Undo')).toBeVisible();
+  await visit('After starting over');
+
+  await app.speed('max');
+  await app.go('experiments');
+  await visit('Experiments');
+  for (const [title, answer] of [['One straight', 'All of them'], ['The neuron that', 'It starts passing on negative numbers'], ['Learning by heart', 'It stays flat']] as const) {
     await page.getByRole('button', { name: title }).click();
-    await visit(`${title}: predict`);
+    await visit(`${title}: guess`);
     await page.getByRole('radio', { name: answer }).click();
-    await app.button('Test my prediction').click();
+    await app.button('Test my guess').click();
     while (await page.getByTestId('lesson-check').count()) {
-      await app.button('Show a hint').click();
+      await app.button('What should I look at?').click();
       await visit(`${title}: ${await page.getByTestId('lesson-step').innerText()}`);
       await page.locator('.lesson .button.primary').click();
       await expect(app.button('Next step')).toBeEnabled({ timeout: 20_000 });
@@ -112,34 +146,26 @@ test('[INV1] every control in every state is in the matrix, and the reverse', as
     await visit(`${title}: explained`);
     await app.button('Choose another experiment').click();
   }
-
   await visit('Experiments done');
-  await app.button('Close Experiments').click();
+  for (const tool of [/^How computers see edges/, /^Which words matter/]) {
+    await app.button(tool).click();
+    await visit(String(tool));
+    await app.button('All experiments').click();
+  }
+
   await app.open('./?h#setup=1&layers=32-32-32&act=relu&opt=sgd&lr=10&l2=0.3');
-  await page.getByLabel('Speed').selectOption('max');
+  await app.speed('max');
   await app.button('Train').click();
-  await expect(app.button(/^Restore step/)).toBeVisible();
-  await visit('Diverged');
-  await app.button('Load the default setup').click();
+  await expect(app.button(/^Go back to step/)).toBeVisible();
+  await visit('Training broke');
+  await app.button('Use the usual settings').click();
   await expect.poll(() => app.get((s) => s.phase)).toBe('idle');
   await page.evaluate(() => (window as any).lastWorker.onerror(new ErrorEvent('error', { message: 'Simulated' })));
   await visit('Engine stopped');
-  await app.button('Restart engine').click();
+  await app.button('Start it again').click();
   await expect.poll(() => app.get((s) => s.phase)).toMatch(/idle|paused/);
-
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await visit('Tablet landscape');
-  await app.button('Experiments').click();
-  await visit('Tablet experiments');
-  await escape();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(app.button('Menu')).toBeVisible();
   await visit('Phone');
-  await app.button('Menu').click();
-  await visit('Phone menu');
-  await app.button('Close Menu').click();
-  await app.button('Setup').click();
-  await visit('Phone setup');
 
   const all = new Map<string, string>();
   for (const [state, controls] of found) for (const key of controls) if (!all.has(key)) all.set(key, state);

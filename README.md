@@ -1,16 +1,22 @@
 # Neural Playground
 
-Students can recite backpropagation and still not know why one particular weight went up. Neural Playground trains a small network in your browser. You can watch every unit form its own picture of the data, stop, rewind, pick a point it gets wrong, and see the exact arithmetic behind the next change to any weight. Plain words come first, and the math is one click away.
+Watch a small neural network learn, right in your browser, and then open it up to see how. You need no background: the app starts with a short introduction that explains the idea and lets you try every button. If you already know the subject, follow one dot through the network and check the exact arithmetic behind the next change.
 
-![A trained network. Each square shows what one unit responds to, beside the decision surface and the learning curve](docs/evidence/paused-light.png)
+![The first screen of the introduction, asking whether a computer can learn to tell circles from triangles](docs/evidence/start-light.png)
 
-## Try it in 60 seconds
+## What is on each page
 
-1. Press **Train**. The boundary bends as the loss falls.
-2. Press **Pause**.
-3. Drag back along the learning curve. The map, the units and the numbers return to that moment.
-4. Click any point, press **Trace**, then **Forward** through the eight steps.
-5. Press **Apply one batch**. The app takes one real step and checks all 67 parameters against what Trace predicted.
+| Page | What it is for |
+| --- | --- |
+| **Start here** | A seven-part introduction from zero, with a tiny network that really learns while you read. |
+| **Train** | Let the network practise and watch its map change. Drag the time slider to go back to any earlier moment. |
+| **Look inside** | See every neuron as a picture of what it has learned to look for. |
+| **Follow a dot** | Eight short steps show how the network judged one dot and what it learned from it. |
+| **Change it** | Try other patterns, a bigger network or bigger corrections. |
+| **Experiments** | Guess what will happen, then test your guess on a real run. |
+| **Compare** | Keep one run, change one thing, and see both results side by side. |
+
+![The Train page after training. The colored map, the main button, the scores and an explanation beside every other button](docs/evidence/train-light.png)
 
 ## Run it
 
@@ -26,28 +32,24 @@ npx pnpm@12.30.1 dev
 
 Keep that window open and go to the address it prints, usually <http://localhost:5173>. The app stops when the window closes.
 
-**Fastest interesting result:** add `#setup=1&data=xor&n=200&noise=0&layers=0&lr=0.03` to the address and press Train. The network has no hidden layer, so it draws one straight line and stalls near a coin flip. Add a layer and it solves the problem.
+## For people who know the subject
 
-## What you can do
+- Every page uses everyday words and gives the textbook term beside them. **Show the math** adds the formulas with the live numbers.
+- Five datasets, zero to five hidden layers, four activations, SGD or Adam. Step one batch or one epoch at a time.
+- Rewinding uses states that were really saved. Train on from any of them and the longer run is kept.
+- **Make this change** takes one real optimizer step and checks all 67 parameters against the prediction on screen.
+- Copy a link that rebuilds the setup, or save a run as a file that continues exactly where it stopped.
+- For a quick surprise, add `#setup=1&data=xor&n=200&noise=0&layers=0&lr=0.03` to the address and press Train. With no hidden layer it can only draw one straight line, so it stalls near a coin flip.
 
-- Train on five datasets with zero to five hidden layers, four activations, SGD or Adam.
-- Step one batch or one epoch at a time. Pause freezes everything.
-- Rewind or replay training through states that were really saved, and train on from any of them. The longer run is kept.
-- Point at a unit to see its response on the map, or tilt the map into a 3D landscape where height is probability.
-- Pin a run as a baseline, change one thing and compare both on the same axes.
-- Work through three short experiments: why a line fails on XOR, how a ReLU unit goes silent, and when a larger network does worse.
-- Copy a link that rebuilds the setup, or export a checkpoint that continues exactly where it stopped.
-- Take apart a convolution and an attention table by hand.
-
-| Trace, with the math shown | The same map as a landscape |
+| Following one dot, with the math shown | The same map as hills |
 | --- | --- |
-| ![Trace explaining one weight update in words, formula and numbers](docs/evidence/trace-light.png) | ![The decision surface as a 3D landscape, dark theme](docs/evidence/landscape-dark.png) |
+| ![One of the eight steps in words, formula and numbers, beside the network](docs/evidence/trace-light.png) | ![The map as a 3D landscape, dark colors](docs/evidence/landscape-dark.png) |
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  Setup[Setup, link or checkpoint] --> Store[Page state]
+  Setup[Setup, link or saved file] --> Store[Page state]
   Store -- commands --> Worker
   subgraph Worker[Web Worker]
     Data[Seeded data] --> Engine[Float64 engine]
@@ -55,7 +57,7 @@ flowchart LR
     Engine --> Tape[Saved states]
   end
   Worker -- "frames, about 14 per second" --> Store
-  Update -- "predicted update" --> Trace[Trace view]
+  Update -- "predicted update" --> Trace[Follow a dot]
   Tape -- rewind --> Store
   Store --> Surface[Surface, network, curves]
   Store --> Runs[(Saved runs in this browser)]
@@ -110,7 +112,7 @@ Reproduce these with `pnpm curves`, `pnpm bench` and `pnpm bench:ui` after a bui
 
 ## Privacy
 
-Everything stays in your browser. There is no account, analytics or outside request, and a content security policy blocks them. Four local totals (journeys, runs, lessons, active days) appear in Help, where you can reset them, export them or delete all data.
+Everything stays in your browser. There is no account, analytics or outside request, and a content security policy blocks them. Four local totals (journeys, runs, experiments, active days) appear in Help, where you can reset them, save them or delete all data.
 
 ## Browsers
 

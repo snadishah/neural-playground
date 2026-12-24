@@ -1,8 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { actions, TRACE_FRAMES, useStore } from '../state/store.ts';
-import { fixed, precise, subscript, whole } from './format.ts';
-import { unitName } from './NetworkView.tsx';
-import { explain, plain } from './traceText.ts';
+import { fixed, precise, whole } from './format.ts';
+import { explain, plain, TITLES } from './traceText.ts';
 import { Button, Check, Icon } from './ui.tsx';
 
 export const loadTex = () => import('./Tex.tsx');
@@ -20,7 +19,6 @@ export function TracePanel() {
 
   if (!trace || !ref) return null;
 
-  const layers = trace.net.weights.length;
   const { formula, numbers, text } = explain(trace, ref, at, setup);
   const k = ref.j * trace.net.sizes[ref.l]! + ref.i;
   const update = trace.updates.W[ref.l]![k]!;
@@ -28,60 +26,54 @@ export function TracePanel() {
   const lastFrame = at === TRACE_FRAMES.length - 1;
 
   return (
-    <section className="trace" aria-labelledby="trace-title">
-      <header className="scene-head">
-        <h2 id="trace-title">Why this weight moves</h2>
-        <Button look="quiet" icon="close" aria-label="Close trace panel" title="Close" onClick={actions.closeTrace} />
-      </header>
-      <ol className="frames" aria-label="Trace steps">
-        {TRACE_FRAMES.map((name, f) => (
+    <section className="trace panel" aria-label="Step by step">
+      <ol className="frames" aria-label="Steps">
+        {TITLES.map((name, f) => (
           <li key={name} className={f < at ? 'past' : ''}>
             <button type="button" aria-label={`${f + 1} ${name}`} title={name} aria-current={f === at ? 'step' : undefined} onClick={() => actions.goToFrame(f)}><i /></button>
           </li>
         ))}
       </ol>
-      <div className="trace-main">
-        <div className="trace-story" aria-live="polite" key={at}>
-          <h3>{TRACE_FRAMES[at]}</h3>
-          <p className="prose" data-testid="trace-plain">{plain(trace, ref, at, setup)}</p>
-        </div>
-        <WeightPicker />
+      <div className="trace-story" aria-live="polite" key={at}>
+        <p className="note">Step {at + 1} of {TITLES.length}</p>
+        <h3>{TITLES[at]}</h3>
+        <p className="lead" data-testid="trace-plain">{plain(trace, ref, at, setup)}</p>
+      </div>
+      <p className={`trace-status ${applied && applied.matched === applied.total ? 'ok' : ''}`} role="status">
+        {applied
+          ? <><Icon name={applied.matched === applied.total ? 'check' : 'alert'} />
+            <span>{applied.matched === applied.total ? 'Done, and it matches.' : 'Mismatch.'} The line went from {precise(applied.from, 6)} to {precise(applied.to, 6)}. {applied.matched} of {applied.total} numbers in the network changed exactly as predicted.</span></>
+          : moved
+            ? <><Icon name="alert" /><span>The network has moved on to small step {whole(step)}. This story is still about step {whole(trace.step)}.</span></>
+            : null}
+      </p>
+      <div className="trace-actions">
+        <Button icon="previous" disabled={at === 0} why="This is the first step" onClick={() => actions.goToFrame(at - 1)}>Back</Button>
+        {!lastFrame && <Button icon="next" className="icon-end" look="primary" onClick={() => actions.goToFrame(at + 1)}>Next</Button>}
+        {lastFrame && !moved && <Button look="primary" icon="batch" onClick={() => actions.step('stepBatch')}>Make this change</Button>}
+        {moved && <Button look={applied ? 'primary' : 'plain'} onClick={actions.retrace} disabled={phase !== 'paused' && phase !== 'idle'} why="Pause first">Follow it again from here</Button>}
+      </div>
+      <div className="trace-math">
         <Check checked={math} onChange={() => actions.setMath(!math)}>Show the math</Check>
         {math && (
-          <div className="trace-math">
+          <>
+            <p className="note">Textbooks call this step: {TRACE_FRAMES[at]!.toLowerCase()}. Frozen at step {whole(trace.step)}, round {fixed(trace.epoch, 1)}.</p>
             <Suspense fallback={<p className="muted">Loading equations…</p>}>
               <Equation tex={formula} />
               <Equation tex={numbers} />
             </Suspense>
             <p className="note">{text}</p>
+            <WeightPicker />
             <dl className="ledger">
-              <div><dt>Old weight</dt><dd>{precise(update.old, 6)}</dd></div>
-              <div><dt>This point’s gradient</dt><dd>{precise(trace.point.gradW[ref.l]![k]!)}</dd></div>
-              <div><dt>Batch gradient</dt><dd data-testid="batch-gradient">{precise(update.gradient)}</dd></div>
+              <div><dt>Old strength</dt><dd>{precise(update.old, 6)}</dd></div>
+              <div><dt>Blame from this dot</dt><dd>{precise(trace.point.gradW[ref.l]![k]!)}</dd></div>
+              <div><dt>Average blame</dt><dd data-testid="batch-gradient">{precise(update.gradient)}</dd></div>
               <div><dt>Change</dt><dd>{precise(update.delta)}</dd></div>
-              <div className="total"><dt>New weight</dt><dd data-testid="new-weight">{precise(update.next, 6)}</dd></div>
+              <div className="total"><dt>New strength</dt><dd data-testid="new-weight">{precise(update.next, 6)}</dd></div>
             </dl>
-          </div>
+          </>
         )}
-        <p className="note">Frozen at step {whole(trace.step)}, epoch {fixed(trace.epoch, 1)}. {unitName(ref.l, ref.j, layers)} from {ref.l === 0 ? `x${subscript(ref.i + 1)}` : `unit ${ref.i + 1}`}.</p>
       </div>
-      <footer className="trace-foot">
-        <p className={`trace-status ${applied && applied.matched === applied.total ? 'ok' : ''}`} role="status">
-          {applied
-            ? <><Icon name={applied.matched === applied.total ? 'check' : 'alert'} />
-              <span>{applied.matched === applied.total ? 'Verified.' : 'Mismatch.'} Weight moved {precise(applied.from, 6)} → {precise(applied.to, 6)}. {applied.matched} of {applied.total} parameters match the prediction exactly.</span></>
-            : moved
-              ? <><Icon name="alert" /><span>The model is now at step {whole(step)}. This trace still shows step {whole(trace.step)}.</span></>
-              : null}
-        </p>
-        <div className="trace-actions">
-          <Button icon="previous" disabled={at === 0} why="This is the first step" aria-label="Back" title="Back" onClick={() => actions.goToFrame(at - 1)} />
-          {!lastFrame && <Button icon="next" className="icon-end" look={applied ? 'plain' : 'primary'} onClick={() => actions.goToFrame(at + 1)}>Forward</Button>}
-          {moved
-            ? <Button look={applied ? 'primary' : 'plain'} onClick={actions.retrace} disabled={phase !== 'paused' && phase !== 'idle'} why="Pause first">Trace step {whole(step)}</Button>
-            : <Button look={lastFrame ? 'primary' : 'quiet'} icon="batch" onClick={() => actions.step('stepBatch')}>Apply one batch</Button>}
-        </div>
-      </footer>
     </section>
   );
 }
@@ -105,12 +97,12 @@ function WeightPicker() {
     </label>
   );
   return (
-    <div className="weight-picker" role="group" aria-label="Traced weight">
-      <span className="note">Following the line</span>
-      {select('From', ref.i, sizes[ref.l]!, (n) => (ref.l === 0 ? `x${subscript(n + 1)}` : `Unit ${n + 1}`), (i) => actions.selectWeight({ ...ref, i }))}
+    <div className="weight-picker" role="group" aria-label="Line being followed">
+      <span className="note">Follow a different line</span>
+      {select('From', ref.i, sizes[ref.l]!, (n) => (ref.l === 0 ? ['across', 'up'][n]! : `neuron ${n + 1}`), (i) => actions.selectWeight({ ...ref, i }))}
       <span aria-hidden="true">→</span>
-      {select('To unit', ref.j, sizes[ref.l + 1]!, (n) => (ref.l === layers - 1 ? 'Output' : `Unit ${n + 1}`), (j) => actions.selectWeight({ ...ref, j }))}
-      {select('In layer', ref.l, layers, (n) => (n === layers - 1 ? 'Output' : `Layer ${n + 1}`), (l) => actions.selectWeight({ l, i: 0, j: 0 }))}
+      {select('To neuron', ref.j, sizes[ref.l + 1]!, (n) => (ref.l === layers - 1 ? 'last neuron' : `neuron ${n + 1}`), (j) => actions.selectWeight({ ...ref, j }))}
+      {select('In layer', ref.l, layers, (n) => (n === layers - 1 ? 'answer' : `layer ${n + 1}`), (l) => actions.selectWeight({ l, i: 0, j: 0 }))}
     </div>
   );
 }

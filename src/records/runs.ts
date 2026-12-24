@@ -14,7 +14,7 @@ const DB = 'neural-playground';
 const STORE = 'runs';
 
 export function runTitle(setup: Setup): string {
-  const shape = setup.hidden.length === 0 ? 'linear' : `${formatSetting('hidden', setup.hidden)} ${ACTIVATION_NAMES[setup.activation]}`;
+  const shape = setup.hidden.length === 0 ? 'no hidden neurons' : `${formatSetting('hidden', setup.hidden)} ${ACTIVATION_NAMES[setup.activation]}`;
   return `${setup.dataset === 'moons' ? 'Two moons' : DATASET_NAMES[setup.dataset]}, ${shape}`;
 }
 

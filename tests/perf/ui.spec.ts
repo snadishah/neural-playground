@@ -20,7 +20,7 @@ function record(file: string, key: string, value: unknown, browser: Browser): vo
 
 /** Pause latency runs from the button press to the engine's confirmed paused frame. */
 async function measure(page: Page, app: App, pauses: number) {
-  await page.getByLabel('Speed').selectOption('max');
+  await app.speed('max');
   const latency: number[] = [];
   for (let i = 0; i < pauses; i++) {
     await app.button('Train').click();
@@ -83,7 +83,7 @@ test('ten-minute run', async ({ page, browser, context }) => {
   test.setTimeout(12 * 60_000);
   const app = new App(page);
   await app.open();
-  await page.getByLabel('Speed').selectOption('max');
+  await app.speed('max');
   const cdp = await context.newCDPSession(page);
   const root = await browser.newBrowserCDPSession();
   const sample = async (minute: number) => {

@@ -7,7 +7,7 @@
 **Session, 15 minutes**
 
 1. Before: show four frozen updates as pictures with the numbers hidden. For each, the person says whether the weight will rise, fall or stay.
-2. Guided example: they open the default experiment, train, pause, pick a point and step through Trace once.
+2. Guided example: they go through the introduction, train, pause, press a dot and go through the eight steps of Follow a dot once.
 3. After: four new frozen updates of the same difficulty. Half the group gets the two sets in the opposite order.
 4. One open question: what confused you?
 
@@ -17,10 +17,10 @@
 
 ## Definitions
 
-- **Activation:** one full journey of train, pause, inspect a point, then one step, in that order.
+- **Activation:** one full journey of train, pause, choose a dot, then one step, in that order.
 - **Repeat use:** a run started on a second calendar day in the same browser.
 
-The app counts both locally, along with runs started and lessons completed. Help shows the totals, resets them and exports them. Nothing is sent. Keep these numbers separate from page visits, stars and pilot results. They measure different things.
+The app counts both locally, along with runs started and experiments completed. Help shows the totals, resets them and saves them. Nothing is sent. Keep these numbers separate from page visits, stars and pilot results. They measure different things.
 
 ## Results
 

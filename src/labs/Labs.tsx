@@ -1,20 +1,7 @@
 import { useMemo, useState } from 'react';
-import { actions, useStore } from '../state/store.ts';
 import { fixed } from '../views/format.ts';
-import { Button, Check, Modal, Segmented } from '../views/ui.tsx';
+import { Button, Check } from '../views/ui.tsx';
 import { attention, convolve, type Matrix } from './math.ts';
-
-export function LabsDialog() {
-  const open = useStore((s) => s.dialog === 'labs');
-  const [lab, setLab] = useState<'convolution' | 'attention'>('convolution');
-  return (
-    <Modal wide open={open} onClose={() => actions.set({ dialog: null })} title="Labs"
-      description="Two building blocks you will meet after dense layers. Both are small enough to check by hand.">
-      <Segmented label="Lab" value={lab} onChange={setLab} options={[{ value: 'convolution', label: 'Convolution' }, { value: 'attention', label: 'Attention' }]} />
-      {lab === 'convolution' ? <Convolution /> : <AttentionLab />}
-    </Modal>
-  );
-}
 
 /** Editable cell that ignores text until it is a number in range. */
 function Cell({ value, label, onChange }: { value: number; label: string; onChange: (x: number) => void }) {
@@ -32,10 +19,10 @@ function Cell({ value, label, onChange }: { value: number; label: string; onChan
 
 const PICTURE: Matrix = ['0000000', '0011100', '0100010', '0100010', '0100010', '0011100', '0000000'].map((r) => [...r].map(Number));
 const KERNELS = {
-  vertical: { name: 'Vertical edges', kernel: [[1, 0, -1], [2, 0, -2], [1, 0, -1]] },
-  horizontal: { name: 'Horizontal edges', kernel: [[1, 2, 1], [0, 0, 0], [-1, -2, -1]] },
-  sharpen: { name: 'Sharpen', kernel: [[0, -1, 0], [-1, 5, -1], [0, -1, 0]] },
-  identity: { name: 'Copy', kernel: [[0, 0, 0], [0, 1, 0], [0, 0, 0]] },
+  vertical: { name: 'Upright edges', kernel: [[1, 0, -1], [2, 0, -2], [1, 0, -1]] },
+  horizontal: { name: 'Flat edges', kernel: [[1, 2, 1], [0, 0, 0], [-1, -2, -1]] },
+  sharpen: { name: 'Sharper picture', kernel: [[0, -1, 0], [-1, 5, -1], [0, -1, 0]] },
+  identity: { name: 'Nothing (copy)', kernel: [[0, 0, 0], [0, 1, 0], [0, 0, 0]] },
 } as const;
 type KernelName = keyof typeof KERNELS;
 
@@ -46,7 +33,7 @@ const tint = (x: number, full: number) => ({
   background: x === 0 ? 'var(--plate)' : `color-mix(in oklab, var(${x > 0 ? '--field1' : '--field0'}) ${Math.min(100, (Math.abs(x) / full) * 100).toFixed(0)}%, var(--plate))`,
 });
 
-function Convolution() {
+export function Convolution() {
   const [input, setInput] = useState<Matrix>(PICTURE);
   const [kernel, setKernel] = useState<Matrix>(KERNELS.vertical.kernel);
   const [[r, c], setAt] = useState<[number, number]>([1, 0]);
@@ -55,23 +42,23 @@ function Convolution() {
   const terms = kernel.flatMap((row, i) => row.map((w, j) => ({ w, x: input[r + i]![c + j]! }))).filter(({ w }) => w !== 0);
   return (
     <div className="lab">
-      <p className="prose">A 3 × 3 kernel slides over the picture. Each output cell is the sum of nine products. Press pixels to draw, and press an output cell to see where it came from.</p>
+      <p className="prose">A computer sees a picture as a grid of numbers. To find edges, it slides a small 3 by 3 filter over the grid. At each stop it multiplies the nine numbers underneath by the filter and adds them up. Press squares in the picture to draw, then press a square in the result to see how it was made.</p>
       <div className="lab-row">
         <figure>
-          <div className="pixels" role="group" aria-label="Input picture, 7 by 7">
+          <div className="pixels" role="group" aria-label="Your picture, 7 by 7">
             {input.map((row, i) => row.map((v, j) => (
               <button key={`${i}-${j}`} type="button" aria-pressed={v === 1} aria-label={`Pixel row ${i + 1}, column ${j + 1}: ${v}`}
                 className={i >= r && i < r + 3 && j >= c && j < c + 3 ? 'in-window' : ''} onClick={() => setInput(replace(input, i, j, 1 - v))}>{v}</button>
             )))}
           </div>
-          <figcaption>Input</figcaption>
+          <figcaption>Your picture</figcaption>
         </figure>
         <figure>
-          <div className="kernel" role="group" aria-label="Kernel, 3 by 3">
-            {kernel.map((row, i) => row.map((v, j) => <Cell key={`${i}-${j}`} value={v} label={`Kernel row ${i + 1}, column ${j + 1}`} onChange={(x) => setKernel(replace(kernel, i, j, x))} />))}
+          <div className="kernel" role="group" aria-label="Filter, 3 by 3">
+            {kernel.map((row, i) => row.map((v, j) => <Cell key={`${i}-${j}`} value={v} label={`Filter row ${i + 1}, column ${j + 1}`} onChange={(x) => setKernel(replace(kernel, i, j, x))} />))}
           </div>
-          <figcaption>Kernel</figcaption>
-          <label className="inline-field">Preset
+          <figcaption>The filter</figcaption>
+          <label className="inline-field">Looks for
             <select value={preset ?? 'custom'} onChange={(e) => setKernel(KERNELS[e.target.value as KernelName].kernel)}>
               {!preset && <option value="custom">Custom</option>}
               {(Object.keys(KERNELS) as KernelName[]).map((k) => <option key={k} value={k}>{KERNELS[k].name}</option>)}
@@ -79,17 +66,17 @@ function Convolution() {
           </label>
         </figure>
         <figure>
-          <div className="output" role="group" aria-label="Output, 5 by 5">
+          <div className="output" role="group" aria-label="The result, 5 by 5">
             {output.map((row, i) => row.map((v, j) => (
-              <button key={`${i}-${j}`} type="button" aria-pressed={i === r && j === c} style={tint(v, 4)} aria-label={`Output row ${i + 1}, column ${j + 1}: ${v}`} onClick={() => setAt([i, j])}>{fixed(v, Number.isInteger(v) ? 0 : 1)}</button>
+              <button key={`${i}-${j}`} type="button" aria-pressed={i === r && j === c} style={tint(v, 4)} aria-label={`Result row ${i + 1}, column ${j + 1}: ${v}`} onClick={() => setAt([i, j])}>{fixed(v, Number.isInteger(v) ? 0 : 1)}</button>
             )))}
           </div>
-          <figcaption>Output</figcaption>
+          <figcaption>The result</figcaption>
         </figure>
       </div>
-      <p className="working num" data-testid="conv-working">{terms.length === 0 ? '0' : terms.map(({ w, x }) => `${fixed(w, Number.isInteger(w) ? 0 : 2)}·${x}`).join(' + ')} = {fixed(output[r]![c]!, Number.isInteger(output[r]![c]!) ? 0 : 2)}</p>
-      <p className="note">The kernel is not flipped, which is how deep-learning libraries define convolution. Signal-processing texts flip it first.</p>
-      <div className="row-actions"><Button onClick={() => { setInput(PICTURE); setKernel(KERNELS.vertical.kernel); setAt([1, 0]); }}>Restore example</Button></div>
+      <p className="working num" data-testid="conv-working">{terms.length === 0 ? '0' : terms.map(({ w, x }) => `${fixed(w, Number.isInteger(w) ? 0 : 2)} × ${x}`).join(' + ')} = {fixed(output[r]![c]!, Number.isInteger(output[r]![c]!) ? 0 : 2)}</p>
+      <p className="note">Textbooks call this convolution and the filter a kernel. A real network learns the numbers in its filters. As in deep-learning libraries, the kernel is not flipped.</p>
+      <div className="row-actions"><Button onClick={() => { setInput(PICTURE); setKernel(KERNELS.vertical.kernel); setAt([1, 0]); }}>Start this again</Button></div>
     </div>
   );
 }
@@ -99,7 +86,7 @@ const EXAMPLE = {
   Q: [[1, 0], [0, 2], [2, 1], [1, 2]], K: [[1, 0], [0, 2], [2, 0], [1, 1]], V: [[1, 0], [0, 1], [1, 1], [0, 0]],
 } satisfies Record<string, Matrix>;
 
-function AttentionLab() {
+export function AttentionLab() {
   const [m, setM] = useState<Record<'Q' | 'K' | 'V', Matrix>>(EXAMPLE);
   const [scaled, setScaled] = useState(true);
   const [causal, setCausal] = useState(false);
@@ -108,7 +95,7 @@ function AttentionLab() {
   const sum = weights[row]!.reduce((a, b) => a + b, 0);
   return (
     <div className="lab">
-      <p className="prose">Each word asks a question (Q). Every word offers a key (K) and a value (V). Matching questions to keys decides how much of each value to blend. The vectors here are made up for illustration, not learned.</p>
+      <p className="prose">To understand one word, a language model looks at the other words and decides how much each one matters. Every word has a question, a label and some content. Where a question matches a label, more of that word’s content is mixed in. The numbers here are made up for illustration, not learned. Textbooks call this attention.</p>
       <div className="lab-row">
         {(['Q', 'K', 'V'] as const).map((name) => (
           <figure key={name}>
@@ -117,7 +104,7 @@ function AttentionLab() {
                 <tr key={i}><th scope="row">{WORDS[i]}</th>{v.map((x, d) => <td key={d}><Cell value={x} label={`${name}, ${WORDS[i]}, component ${d + 1}`} onChange={(next) => setM({ ...m, [name]: replace(m[name], i, d, next) })} /></td>)}</tr>
               ))}
             </tbody></table>
-            <figcaption>{{ Q: 'Queries', K: 'Keys', V: 'Values' }[name]}</figcaption>
+            <figcaption>{{ Q: 'Questions (queries)', K: 'Labels (keys)', V: 'Content (values)' }[name]}</figcaption>
           </figure>
         ))}
         <figure className="scroll-x">
@@ -133,18 +120,18 @@ function AttentionLab() {
               ))}
             </tbody>
           </table>
-          <figcaption>Attention weights</figcaption>
+          <figcaption>How much each word matters. Press a word on the left.</figcaption>
         </figure>
       </div>
       <div className="row-actions">
-        <Check checked={scaled} onChange={() => setScaled(!scaled)}>Divide by √d</Check>
+        <Check checked={scaled} onChange={() => setScaled(!scaled)}>Keep the scores small (divide by √d)</Check>
         <Check checked={causal} onChange={() => setCausal(!causal)}>Hide later words</Check>
-        <Button onClick={() => { setM(EXAMPLE); setScaled(true); setCausal(false); setRow(1); }}>Restore example</Button>
+        <Button onClick={() => { setM(EXAMPLE); setScaled(true); setCausal(false); setRow(1); }}>Start this again</Button>
       </div>
       <p className="working" data-testid="attention-working">
-        <strong>{WORDS[row]}</strong>: scores <span className="num">[{scores[row]!.map((s) => (s === -Infinity ? 'hidden' : fixed(s, 2))).join(', ')}]</span>,
-        softmax <span className="num">[{weights[row]!.map((w) => fixed(w, 3)).join(', ')}]</span>, which sums to <span className="num">{fixed(sum, 3)}</span>.
-        Output <span className="num">[{output[row]!.map((x) => fixed(x, 3)).join(', ')}]</span>.
+        <strong>{WORDS[row]}</strong>: matches <span className="num">[{scores[row]!.map((s) => (s === -Infinity ? 'hidden' : fixed(s, 2))).join(', ')}]</span>,
+        shares <span className="num">[{weights[row]!.map((w) => fixed(w, 3)).join(', ')}]</span>, which add up to <span className="num">{fixed(sum, 3)}</span>.
+        Mixed content <span className="num">[{output[row]!.map((x) => fixed(x, 3)).join(', ')}]</span>.
       </p>
     </div>
   );

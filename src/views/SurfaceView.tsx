@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { forward, createWorkspace } from '../engine/network.ts';
 import { unitSurface, type Surface } from '../engine/surface.ts';
 import {
@@ -16,7 +16,7 @@ const PEEK_RES = 61;
 
 /** The unit whose response is on show: the one pointed at, else the selected one unless Trace needs the map. */
 const shownUnit = (s: State) => {
-  const unit = s.peek ?? (s.trace ? null : s.unit);
+  const unit = s.peek ?? (s.tab === 'inside' ? s.unit : null);
   return unit && s.frame && unit.j < (s.frame.biases[unit.l]?.length ?? 0) ? unit : null;
 };
 
@@ -53,7 +53,9 @@ function pick(s: State, size: number, px: number, py: number, radius: number): n
   return best;
 }
 
-export function SurfaceView() {
+/** `tools` adds the extra ways to look; `legend` explains the colors and shapes; `axes` shows the numbers along the edges. */
+export function SurfaceView({ title = 'The map', tools = false, legend = false, axes = false, children }: { title?: string; tools?: boolean; legend?: boolean; axes?: boolean; children?: ReactNode }) {
+  const [more, setMore] = useState(false);
   const [measure, box] = useSize<HTMLDivElement>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<[number, number] | null>(null);
@@ -63,9 +65,11 @@ export function SurfaceView() {
   const relief = useStore((s) => s.relief);
   const peeking = useStore((s) => shownUnit(s) !== null);
 
-  const side = Math.floor(Math.min(box.width, box.height > 80 ? box.height - MARGIN.bottom - MARGIN.top + MARGIN.left + MARGIN.right : box.width));
+  // Without axes the canvas hangs over the edges of its box, so the map itself fills it.
+  const side = Math.floor(box.width) + (axes ? 0 : MARGIN.left + MARGIN.right);
   const size = side - MARGIN.left - MARGIN.right;
   const height = MARGIN.top + size + MARGIN.bottom;
+  const shift = axes ? { left: MARGIN.left, top: MARGIN.top } : { left: 0, top: 0 };
 
   // The canvas listens to the store directly: a frame never re-renders React here.
   useEffect(() => {
@@ -87,7 +91,7 @@ export function SurfaceView() {
         view: s.view, surface: shownSurface(s), ghost: shownUnit(s) ? null : s.ghost, data: s.data, layers: s.layers, point: s.point,
         // Before any training nearly every mark would be an error, which says nothing.
         logits: s.frame && s.frame.step > 0 ? s.frame.logits : null,
-        batch: s.trace ? new Set(s.trace.batch.indices) : null,
+        batch: s.trace && s.tab === 'why' ? new Set(s.trace.batch.indices) : null,
       }, tokens());
     };
     const request = () => {
@@ -98,7 +102,7 @@ export function SurfaceView() {
     const unsubscribe = useStore.subscribe((now, was) => {
       if (now.view !== was.view || now.surface !== was.surface || now.ghost !== was.ghost || now.data !== was.data
         || now.layers !== was.layers || now.point !== was.point || now.frame !== was.frame || now.trace !== was.trace
-        || now.peek !== was.peek || now.unit !== was.unit) request();
+        || now.peek !== was.peek || now.unit !== was.unit || now.tab !== was.tab) request();
     });
     window.addEventListener('resize', request); // also fires when the pixel ratio changes
     void document.fonts.ready.then(request);
@@ -184,44 +188,59 @@ export function SurfaceView() {
 
   const zoom = (factor: number) => actions.setView(zoomAt(useStore.getState().view, factor));
   return (
-    <section className="surface" aria-labelledby="surface-title">
-      <header className="scene-head">
-        <h2 id="surface-title">Decision surface</h2>
-        <SurfaceStatus />
-        <Segmented compact label="Surface shape" value={relief ? '3d' : 'flat'} onChange={(v) => actions.setRelief(v === '3d')}
-          options={[{ value: 'flat', label: 'Flat' }, { value: '3d', label: '3D' }]} />
-      </header>
-      <div className={`plot-box ${peeking ? 'peeking' : ''}`} ref={measure}>
+    <section className="surface" aria-label={title}>
+      <SurfaceStatus />
+      <div className={`plot-box ${peeking ? 'peeking' : ''}`} ref={measure} style={{ height: size > 0 ? size + (axes ? MARGIN.top + MARGIN.bottom : 0) : undefined }}>
         {size > 0 && !relief && (
-          <canvas ref={canvas} data-testid="surface" className={zoomed ? 'zoomed' : ''} style={{ width: side, height }} tabIndex={0} role="application"
-            aria-label="Decision surface. Arrow keys pan, plus and minus zoom, 0 fits all points, Escape clears the selection."
+          <canvas ref={canvas} data-testid="surface" className={zoomed ? 'zoomed' : ''} style={{ width: side, height, marginLeft: shift.left - MARGIN.left, marginTop: shift.top - MARGIN.top }} tabIndex={0} role="application"
+            aria-label="The map. Arrow keys move it, plus and minus zoom, 0 fits all dots, Escape clears the chosen dot."
             aria-describedby="surface-summary" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}
             onPointerCancel={() => (drag.current = null)} onPointerLeave={() => setHover(null)} onKeyDown={onKey} />
         )}
         {size > 0 && relief && (
           <Suspense fallback={null}>
-            <TerrainView width={Math.floor(box.width)} height={height}
-              flat={{ cx: (Math.floor(box.width) - side) / 2 + MARGIN.left + size / 2, cy: MARGIN.top + size / 2, half: size / 2 }} />
+            <TerrainView width={Math.floor(box.width)} height={size + (axes ? MARGIN.top + MARGIN.bottom : 0)}
+              flat={{ cx: shift.left + size / 2, cy: shift.top + size / 2, half: size / 2 }} />
           </Suspense>
         )}
         {phase === 'starting' && <p className="plot-note">Starting the training engine…</p>}
         {hover && !relief && <HoverReadout at={hover} />}
       </div>
-      <div className="tools" role="group" aria-label="Decision surface view">
-        <Check checked={layers.train} onChange={() => actions.toggleLayer('train')}>
-          <svg className="key" viewBox="0 0 24 12" width="24" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4" className="c0" /><path d="M18 1.5l4.5 8h-9z" className="c1" /></svg>Training
-        </Check>
-        <Check checked={layers.validation} onChange={() => actions.toggleLayer('validation')}>
-          <svg className="key open" viewBox="0 0 24 12" width="24" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4" className="c0" /><path d="M18 1.5l4.5 8h-9z" className="c1" /></svg>Validation
-        </Check>
-        <span className="zoom">
-          <Button look="quiet" icon="minus" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1.25)} />
-          <Button look="quiet" icon="plus" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(0.8)} />
-          <Button look="quiet" icon="fit" aria-label="Fit all points" title="Fit all points" onClick={actions.fit} />
-        </span>
-      </div>
+      {children}
+      {legend && <MapLegend />}
+      {tools && (
+        <div className="more">
+          <Button look="quiet" icon="down" className="more-button" aria-expanded={more} aria-controls="more-ways" onClick={() => setMore(!more)}>More ways to look</Button>
+          {more && (
+            <div className="tools" id="more-ways" role="group" aria-label="More ways to look">
+              <div className="tool"><Segmented compact label="Map shape" value={relief ? '3d' : 'flat'} onChange={(v) => actions.setRelief(v === '3d')}
+                options={[{ value: 'flat', label: 'Flat' }, { value: '3d', label: '3D' }]} /><p>3D turns the map into hills. The higher the ground, the surer it is of a triangle.</p></div>
+              <div className="tool"><span className="zoom">
+                <Button icon="minus" aria-label="Zoom out" title="Zoom out" onClick={() => zoom(1.25)} />
+                <Button icon="plus" aria-label="Zoom in" title="Zoom in" onClick={() => zoom(0.8)} />
+                <Button icon="fit" aria-label="Fit all dots" title="Fit all dots" onClick={actions.fit} />
+              </span><p>Zoom out, zoom in, or fit every dot again. You can also drag the map.</p></div>
+              <div className="tool"><span className="tool-checks">
+                <Check checked={layers.train} onChange={() => actions.toggleLayer('train')}>Practice dots</Check>
+                <Check checked={layers.validation} onChange={() => actions.toggleLayer('validation')}>Test dots</Check>
+              </span><p>Hide some dots to see the colors behind them.</p></div>
+            </div>
+          )}
+        </div>
+      )}
       <SurfaceSummary />
     </section>
+  );
+}
+
+function MapLegend() {
+  return (
+    <ul className="legend" aria-label="What the map shows">
+      <li><svg className="key" viewBox="0 0 28 14" width="28" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" className="c0" /><path d="M21 1.5l5.6 10H15.4z" className="c1" /></svg>Practice dots</li>
+      <li><svg className="key open" viewBox="0 0 28 14" width="28" height="14" aria-hidden="true"><circle cx="7" cy="7" r="5" className="c0" /><path d="M21 1.5l5.6 10H15.4z" className="c1" /></svg>Test dots, kept secret</li>
+      <li><i className="swatch blue" aria-hidden="true" />It guesses circle</li>
+      <li><i className="swatch orange" aria-hidden="true" />It guesses triangle</li>
+    </ul>
   );
 }
 
@@ -229,13 +248,13 @@ export function SurfaceView() {
 function SurfaceStatus() {
   const text = useStore((s) => {
     const unit = shownUnit(s);
-    if (unit) return `Showing only ${unitName(unit.l, unit.j, s.frame!.weights.length).toLowerCase()}`;
+    if (unit) return `What ${unitName(unit.l, unit.j, s.frame!.weights.length).toLowerCase()} says about every place`;
     if (!s.frame) return '';
-    if (s.frame.step === 0) return 'The color is its guess at every spot';
+    if (s.frame.step === 0) return 'Its guess for every place, before any practice';
     const { logits } = s.frame;
     let right = 0;
     for (let k = 0; k < s.data.n; k++) if (!isWrong(logits, s.data, k)) right++;
-    return `${whole(right)} of ${whole(s.data.n)} correct`;
+    return `${whole(right)} of ${whole(s.data.n)} dots right`;
   });
   return <p className="scene-status" data-testid="surface-status">{text}</p>;
 }
@@ -250,7 +269,7 @@ function HoverReadout({ at: [x, y] }: { at: [number, number] }) {
   });
   return (
     <p className="hover-readout" aria-hidden="true">
-      x₁ {fixed(x, 2)} &nbsp;x₂ {fixed(y, 2)}{p !== null && <> &nbsp;P(triangle) {fixed(p, 3)}</>}
+      {p === null ? `${fixed(x, 2)} across, ${fixed(y, 2)} up` : `${percent(Math.max(p, 1 - p))} sure: ${p >= 0.5 ? 'triangle' : 'circle'}`}
     </p>
   );
 }
@@ -263,68 +282,58 @@ function SurfaceSummary() {
     const logits = s.frame.logits;
     const wrong = (rows: Uint32Array) => rows.reduce((c, k) => c + (isWrong(logits, s.data, k) ? 1 : 0), 0);
     const { metrics } = s.frame;
-    return `${s.data.train.length} training points, ${wrong(s.data.train)} misclassified (${percent(metrics.trainAcc)} correct). `
-      + `${s.data.val.length} validation points, ${wrong(s.data.val)} misclassified (${percent(metrics.valAcc)} correct). `
-      + 'Circles are class 0 and triangles are class 1. The heavy line is where both classes are equally likely.';
+    return `${s.data.train.length} practice dots, ${wrong(s.data.train)} judged wrong (${percent(metrics.trainAcc)} right). `
+      + `${s.data.val.length} test dots, ${wrong(s.data.val)} judged wrong (${percent(metrics.valAcc)} right). `
+      + 'Blue areas are guessed as circle and orange areas as triangle. The heavy line is the border between them.';
   });
-  return <p id="surface-summary" className="sr-only">{text ?? (phase === 'training' ? 'The surface is changing while the network trains.' : 'No model yet.')}</p>;
+  return <p id="surface-summary" className="sr-only">{text ?? (phase === 'training' ? 'The map is changing while the network trains.' : 'Not ready yet.')}</p>;
 }
 
 const FILTERS = [
-  { value: 'all', label: 'All points' }, { value: 'wrong', label: 'Misclassified' },
-  { value: 'train', label: 'Training' }, { value: 'validation', label: 'Validation' },
+  { value: 'all', label: 'All dots' }, { value: 'wrong', label: 'Only the ones it gets wrong' },
+  { value: 'train', label: 'Practice dots' }, { value: 'validation', label: 'Test dots' },
 ] as const;
 
 export function PointFilterSelect({ id }: { id: string }) {
   const filter = useStore((s) => s.filter);
   return (
-    <select id={id} aria-label="Which points to step through" value={filter} onChange={(e) => actions.setFilter(e.target.value as State['filter'])}>
+    <select id={id} aria-label="Which dots to step through" value={filter} onChange={(e) => actions.setFilter(e.target.value as State['filter'])}>
       {FILTERS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
     </select>
   );
 }
 
-/** Text route to every point, with the same effect as clicking the plot. */
-export function PointBar() {
-  const point = useStore((s) => s.point);
+/** Buttons for reaching any dot without aiming at the map. */
+export function PointPicker() {
   const count = useStore((s) => (s.phase === 'training' && s.filter === 'wrong' ? null : filteredPoints(s).length));
-  const tracing = useStore((s) => s.trace !== null);
-  const phase = useStore((s) => s.phase);
-  const stopped = phase === 'halted' || phase === 'crashed' || phase === 'starting';
   return (
-    <section className="point-bar" aria-labelledby="point-title">
-      <h2 id="point-title" className="sr-only">Selected point</h2>
-      <div className="point-pick">
-        <PointFilterSelect id="point-filter" />
-        <Button icon="previous" aria-label="Previous point" disabled={count === 0} why="No points match" onClick={() => actions.cyclePoint(-1)} />
-        <Button icon="next" aria-label="Next point" disabled={count === 0} why="No points match" onClick={() => actions.cyclePoint(1)} />
-        <span className="muted" data-testid="point-count">{count === null ? 'changing…' : count === 0 ? 'none match' : `${whole(count)} ${count === 1 ? 'match' : 'matches'}`}</span>
-        <Button look="quiet" onClick={() => actions.set({ dialog: 'points' })}>List</Button>
-        <Button look={point !== null && !tracing ? 'primary' : 'plain'} className="trace-button" disabled={stopped} why="Restore a valid state first"
-          onClick={tracing ? actions.closeTrace : actions.openTrace}>{tracing ? 'Close trace' : 'Trace'}</Button>
+    <div className="point-pick">
+      <PointFilterSelect id="point-filter" />
+      <div className="row-actions">
+        <Button icon="previous" aria-label="Previous dot" title="Previous dot" disabled={count === 0} why="No dots match" onClick={() => actions.cyclePoint(-1)} />
+        <Button icon="next" aria-label="Next dot" title="Next dot" disabled={count === 0} why="No dots match" onClick={() => actions.cyclePoint(1)} />
+        <Button onClick={() => actions.set({ dialog: 'points' })}>See them as a list</Button>
       </div>
-      {point === null
-        ? <p className="point-line muted">Select a point on the surface, then trace how the network judged it.</p>
-        : <PointLine k={point} />}
-    </section>
+      <p className="note" data-testid="point-count">{count === null ? 'Changing while it trains…' : count === 0 ? 'No dots match.' : `${whole(count)} ${count === 1 ? 'dot' : 'dots'} to choose from.`}</p>
+    </div>
   );
 }
 
-function PointLine({ k }: { k: number }) {
+/** What the network thinks of the chosen dot, as a sentence. */
+export function PointLine({ k }: { k: number }) {
   const data = useStore((s) => s.data);
   const logit = useStore((s) => (s.frame ? s.frame.logits[k]! : 0));
   const label = data.y[k]!;
+  const p = probability(logit);
   const wrong = (logit >= 0 ? 1 : 0) !== label;
   const held = data.val.includes(k);
+  const shape = (y: number) => (y === 1 ? 'triangle' : 'circle');
   return (
     <p className="point-line" data-testid="point-line">
-      <svg className="key" viewBox="0 0 12 12" width="13" height="13" aria-hidden="true">
+      <svg className="key" viewBox="0 0 12 12" width="16" height="16" aria-hidden="true">
         {label === 0 ? <circle cx="6" cy="6" r="4.5" className="c0" /> : <path d="M6 .8l5.5 9.7h-11z" className="c1" />}
       </svg>
-      <strong>Point {k}</strong>
-      <span>{label === 0 ? 'circle' : 'triangle'}, {held ? 'validation' : 'training'}</span>
-      <span>P(triangle) <span className="num">{fixed(probability(logit), 3)}</span></span>
-      <span className={wrong ? 'verdict wrong' : 'verdict'}>{wrong ? 'Misclassified' : 'Correct'}</span>
+      <span><strong>Dot {k}</strong> is a {shape(label)}, one of the {held ? 'test' : 'practice'} dots. The network is {percent(Math.max(p, 1 - p))} sure it is a {shape(p >= 0.5 ? 1 : 0)}. <span className={wrong ? 'verdict wrong' : 'verdict'}>{wrong ? 'That is wrong.' : 'That is right.'}</span></span>
     </p>
   );
 }

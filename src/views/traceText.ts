@@ -11,6 +11,11 @@ export interface Explanation {
   readonly text: string;
 }
 
+/** The eight steps in plain words. TRACE_FRAMES holds the names used in textbooks. */
+export const TITLES = [
+  'The dot goes in', 'Add it all up', 'Bend the total', 'Make a guess', 'How wrong was it?', 'Send the blame back', 'Ask a few more dots', 'Change the line',
+] as const;
+
 const ACT_TEX = { relu: '\\operatorname{ReLU}', tanh: '\\tanh', sigmoid: '\\sigma', linear: '\\operatorname{id}' } as const;
 const SHOWN_TERMS = 3;
 
@@ -26,7 +31,7 @@ export function explain(trace: Trace, ref: WeightRef, frame: number, setup: Setu
   const a = point.a[l]![j]!;
   const isOutput = l === last;
   const act = ACT_TEX[setup.activation];
-  const unit = isOutput ? 'the output unit' : `layer ${l + 1}, unit ${j + 1}`;
+  const unit = isOutput ? 'the output neuron' : `layer ${l + 1}, neuron ${j + 1}`;
   const u = trace.updates.W[l]![k]!;
 
   switch (frame) {
@@ -34,7 +39,7 @@ export function explain(trace: Trace, ref: WeightRef, frame: number, setup: Setu
       return {
         formula: 'x_d = \\dfrac{\\text{raw}_d - \\mu_d}{s_d}',
         numbers: `x_1 = ${tex(point.x[0])},\\quad x_2 = ${tex(point.x[1])}`,
-        text: `Point ${point.index} sits at (${precise(point.raw[0])}, ${precise(point.raw[1])}). Each coordinate is centered and scaled with the mean and spread of the training points only, so validation data never leaks in.`,
+        text: `Dot ${point.index} sits at (${precise(point.raw[0])}, ${precise(point.raw[1])}). Each coordinate is centered and scaled with the mean and spread of the practice dots only, so nothing about the test dots leaks in.`,
       };
     case 1: {
       const order = Array.from({ length: nIn }, (_, m) => m);
@@ -50,19 +55,19 @@ export function explain(trace: Trace, ref: WeightRef, frame: number, setup: Setu
     }
     case 2:
       return isOutput
-        ? { formula: 'z_{\\text{out}} = z', numbers: `z_{\\text{out}} = ${tex(z)}`, text: 'The output unit has no activation of its own. Its raw sum is called a logit and is turned into a probability next.' }
+        ? { formula: 'z_{\\text{out}} = z', numbers: `z_{\\text{out}} = ${tex(z)}`, text: 'The output neuron has no activation of its own. Its raw sum is called a logit and is turned into a probability next.' }
         : {
           formula: `a_j = ${act}(z_j)`,
           numbers: `a = ${act}(${tex(z)}) = ${tex(a)}`,
           text: setup.activation === 'relu' && z <= 0
-            ? 'The sum is not positive, so ReLU outputs zero. For this point the unit is off, and no gradient will flow back through it.'
+            ? 'The sum is not positive, so ReLU outputs zero. For this dot the neuron is off, and no gradient will flow back through it.'
             : 'The activation bends the sum. Without a bend, stacked layers would collapse into a single straight-line classifier.',
         };
     case 3:
       return {
         formula: '\\hat y = \\sigma(z_{\\text{out}}) = \\dfrac{1}{1+e^{-z_{\\text{out}}}}',
         numbers: `\\hat y = \\sigma(${tex(point.logit)}) = ${tex(point.p)}`,
-        text: `The network gives this point probability ${precise(point.p, 3)} of being a triangle. It is a ${point.y === 1 ? 'triangle' : 'circle'}, so the prediction is ${(point.p >= 0.5 ? 1 : 0) === point.y ? 'on the right side' : 'on the wrong side'} of one half.`,
+        text: `The network gives this dot probability ${precise(point.p, 3)} of being a triangle. It is a ${point.y === 1 ? 'triangle' : 'circle'}, so the prediction is ${(point.p >= 0.5 ? 1 : 0) === point.y ? 'on the right side' : 'on the wrong side'} of one half.`,
       };
     case 4:
       return {
@@ -78,7 +83,7 @@ export function explain(trace: Trace, ref: WeightRef, frame: number, setup: Setu
       return {
         formula: '\\dfrac{\\partial \\ell}{\\partial w_{ji}} = \\delta_j\\,a_i',
         numbers: lines.join(',\\quad '),
-        text: 'The error travels backward along the same lines, scaled by each weight and each slope. This is the gradient for this point alone. It is shown to explain the idea and is not what the optimizer uses.',
+        text: 'The error travels backward along the same lines, scaled by each weight and each slope. This is the gradient for this dot alone. It is shown to explain the idea and is not what the optimizer uses.',
       };
     }
     case 6: {
@@ -88,7 +93,7 @@ export function explain(trace: Trace, ref: WeightRef, frame: number, setup: Setu
         numbers: setup.l2 > 0
           ? `g = ${tex(u.dataGradient)} + ${tex(setup.l2)}\\cdot${texFactor(u.old)} = ${tex(u.gradient)}`
           : `g = ${tex(u.gradient)}\\qquad (B = ${batch.indices.length})`,
-        text: `The optimizer uses the mean over the next batch of ${batch.indices.length} training ${batch.indices.length === 1 ? 'point' : 'points'}, underlined on the surface. Point ${point.index} is ${batch.includesPoint ? 'one of them' : 'not in this batch, so it has no say in this update'}. Its own gradient was ${precise(point.gradW[l]![k]!)}.`,
+        text: `The optimizer uses the mean over the next batch of ${batch.indices.length} practice ${batch.indices.length === 1 ? 'dot' : 'dots'}, underlined on the map. Dot ${point.index} is ${batch.includesPoint ? 'one of them' : 'not in this batch, so it has no say in this update'}. Its own gradient was ${precise(point.gradW[l]![k]!)}.`,
       };
     }
     default: {
@@ -97,7 +102,7 @@ export function explain(trace: Trace, ref: WeightRef, frame: number, setup: Setu
         return {
           formula: 'w_{\\text{new}} = w - \\eta\\,g',
           numbers: `w_{\\text{new}} = ${tex(u.old, 6)} - ${eta}\\cdot${texFactor(u.gradient)} = ${tex(u.next, 6)}`,
-          text: `${direction(u.delta)} Only Apply one batch changes the model.`,
+          text: `${direction(u.delta)} Only the button Make this change alters the network.`,
         };
       }
       const t = trace.adamStep + 1;
@@ -126,7 +131,7 @@ export function plain(trace: Trace, ref: WeightRef, frame: number, setup: Setup)
   const z = point.z[l]![j]!;
   const a = point.a[l]![j]!;
   const u = trace.updates.W[l]![k]!;
-  const unit = isOutput ? 'The output unit' : `Unit ${j + 1} in layer ${l + 1}`;
+  const unit = isOutput ? 'The last neuron' : `Neuron ${j + 1} in layer ${l + 1}`;
   const shape = (y: number) => (y === 1 ? 'triangle' : 'circle');
   const sure = point.p >= 0.5 ? point.p : 1 - point.p;
   const guess = point.p >= 0.5 ? 1 : 0;
@@ -134,29 +139,29 @@ export function plain(trace: Trace, ref: WeightRef, frame: number, setup: Setup)
 
   switch (frame) {
     case 0:
-      return `Point ${point.index} goes in as two numbers: how far across it is (${n(point.raw[0])}) and how far up (${n(point.raw[1])}). Both are first rescaled to a common size.`;
+      return `Dot ${point.index} goes in as two numbers: how far across it is (${n(point.raw[0])}) and how far up (${n(point.raw[1])}). That is all the network ever sees. It is not told whether this is a circle or a triangle.`;
     case 1:
-      return `${unit} takes every value arriving on its ${nIn} lines, multiplies each by that line’s weight, and adds them up. The total is ${n(z)}.`;
+      return `${unit} takes the numbers arriving on its ${nIn} ${nIn === 1 ? 'line' : 'lines'}. It multiplies each one by the strength of its line, then adds everything up. The total is ${n(z)}.`;
     case 2:
-      if (isOutput) return `The output unit passes its total, ${n(z)}, straight on. Below zero leans circle, above zero leans triangle.`;
-      if (setup.activation === 'relu') return z <= 0 ? `The total is not above zero, so this unit stays silent and passes on 0.` : `The total is above zero, so the unit passes it on unchanged: ${n(a)}.`;
-      if (setup.activation === 'linear') return `This network has no bend, so the unit passes on its total unchanged: ${n(a)}.`;
-      return `The unit squeezes its total into the range ${setup.activation === 'tanh' ? '−1 to 1' : '0 to 1'} and passes on ${n(a)}. This bend is what lets a network draw curves.`;
+      if (isOutput) return `The last neuron passes its total, ${n(z)}, straight on. Below zero leans toward circle, above zero toward triangle.`;
+      if (setup.activation === 'relu') return z <= 0 ? `The total is not above zero, so this neuron stays silent and passes on 0.` : `The total is above zero, so the neuron passes it on unchanged: ${n(a)}.`;
+      if (setup.activation === 'linear') return `This network has no bend, so the neuron passes on its total unchanged: ${n(a)}.`;
+      return `The neuron squeezes its total to fit between ${setup.activation === 'tanh' ? '−1 and 1' : '0 and 1'}, and passes on ${n(a)}. Without this bend, the network could only ever draw a straight border.`;
     case 3:
-      return `After the last layer, the network is ${fixedPercent(sure)} sure this is a ${shape(guess)}. It is really a ${shape(point.y)}, so it got this one ${guess === point.y ? 'right' : 'wrong'}.`;
+      return `After the last neuron, the network is ${fixedPercent(sure)} sure this is a ${shape(guess)}. It is really a ${shape(point.y)}, so it got this one ${guess === point.y ? 'right' : 'wrong'}.`;
     case 4:
-      return `The penalty for that answer is ${n(point.loss)}. A perfect answer costs 0 and a coin flip costs 0.693. Being confidently wrong costs the most.`;
+      return `Its mistake score for this dot is ${n(point.loss)}. A perfect answer scores 0 and a coin flip scores 0.693. Being very sure and wrong scores worst of all.`;
     case 5: {
       const g = point.gradW[l]![k]!;
-      if (g === 0) return 'The blame flows back along the same lines. None of it reaches this line, so for this point changing it would make no difference.';
-      return `The blame flows back along the same lines. For this point alone, making this weight ${g > 0 ? 'smaller' : 'larger'} would shrink the penalty.`;
+      if (g === 0) return 'Now the blame travels backward along the same lines. None of it reaches this line, so for this dot, changing it would make no difference.';
+      return `Now the blame travels backward along the same lines. For this dot, the mistake would shrink if this line’s strength were a little ${g > 0 ? 'lower' : 'higher'}.`;
     }
     case 6:
-      if (batch.indices.length === 1) return `With a batch of 1, it learns from a single training point at a time: the one underlined on the map${batch.includesPoint ? ', which is this point' : ', not this one'}. That point alone gives ${n(u.gradient)}.`;
-      return `It never learns from one point alone. It averages the blame over the next ${batch.indices.length} training points, underlined on the map${batch.includesPoint ? ', and this point is one of them' : '. This point is not one of them'}. The average is ${n(u.gradient)}.`;
+      if (batch.indices.length === 1) return `It is set to learn from a single practice dot at a time: the one underlined on the map${batch.includesPoint ? ', which is this dot' : ', not this one'}. That dot alone gives a blame of ${n(u.gradient)}.`;
+      return `It does not trust one dot alone. It averages the blame over the next ${batch.indices.length} practice dots, underlined on the map${batch.includesPoint ? '. This dot is one of them' : '. This dot is not one of them'}. The average blame is ${n(u.gradient)}.`;
     default:
-      if (u.delta === 0) return 'The average blame is exactly zero, so this weight stays where it is.';
-      return `So the weight moves ${u.delta > 0 ? 'up' : 'down'} by ${n(Math.abs(u.delta))}, from ${precise(u.old)} to ${precise(u.next)}. Every other weight moves by the same rule. That is one step of learning.`;
+      if (u.delta === 0) return 'The average blame is exactly zero, so this line keeps its strength.';
+      return `So this line’s strength goes ${u.delta > 0 ? 'up' : 'down'} by ${n(Math.abs(u.delta))}, from ${precise(u.old)} to ${precise(u.next)}. Every other line changes by the same rule. That is one small step of learning.`;
   }
 }
 

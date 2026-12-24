@@ -67,7 +67,7 @@ describe('run library', () => {
     expect(surplus(runs.slice(0, RUN_LIMIT), [])).toEqual([]);
   });
   test('titles describe the network', () => {
-    expect(runTitle(setup({ dataset: 'xor', hidden: [] }))).toBe('XOR, linear');
+    expect(runTitle(setup({ dataset: 'xor', hidden: [] }))).toBe('Corners, no hidden neurons');
     expect(runTitle(setup())).toContain('Tanh');
   });
 });

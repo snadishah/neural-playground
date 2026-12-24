@@ -5,20 +5,20 @@
  */
 :root {
   /* 4 px spacing base */
-  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s12: 48px; --s16: 64px;
 
   --sans: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
   --mono: 'Commit Mono', ui-monospace, Menlo, monospace;
-  --t-small: 0.8125rem; --t-body: 0.875rem; --t-prose: 0.9375rem; --t-title: 1rem; --t-large: 1.25rem;
+  --t-small: 0.875rem; --t-body: 1rem; --t-prose: 1.0625rem; --t-title: 1.125rem; --t-large: 1.5rem; --t-page: 2.125rem;
 
-  --r-small: 5px; --r-control: 8px; --r-panel: 14px;
-  --control: 36px;
+  --r-small: 6px; --r-control: 10px; --r-panel: 18px;
+  --control: 44px;
 
   --quick: 120ms; --move: 180ms; --slow: 220ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
   color-scheme: light;
-  --paper: #EEF1F5; --plate: #FFFFFF; --well: #E9ECF1; --press: #DDE1E8;
+  --paper: #FFFFFF; --plate: #FFFFFF; --panel: #F4F6F9; --well: #E9ECF1; --press: #DDE1E8;
   --ink: #14171D; --ink-2: #4A515E; --ink-3: #5F6673;
   --rule: #DDE1E8; --rule-strong: #868E9C;
   --action: #14171D; --action-strong: #353B47; --on-action: #FFFFFF; --chosen: #E9ECF1;
@@ -35,7 +35,7 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --paper: #0E1013; --plate: #17191D; --well: #23262C; --press: #30343C;
+  --paper: #101215; --plate: #17191D; --panel: #191C20; --well: #23262C; --press: #30343C;
   --ink: #F1F3F6; --ink-2: #B0B7C3; --ink-3: #949CA9;
   --rule: #2B2F36; --rule-strong: #6F7785;
   --action: #F1F3F6; --action-strong: #FFFFFF; --on-action: #14171D; --chosen: #2B2F36;

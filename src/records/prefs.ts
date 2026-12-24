@@ -24,8 +24,8 @@ const PrefsSchema = v.object({
   theme: v.fallback(v.picklist(['system', 'light', 'dark']), 'system'),
   pace: v.fallback(v.picklist(['slow', 'steady', 'max']), 'steady'),
   shortcuts: v.fallback(v.boolean(), true),
-  welcomed: v.fallback(v.boolean(), false),
-  tips: v.fallback(v.boolean(), true),
+  /** Whether the introduction was finished or skipped. */
+  introduced: v.fallback(v.boolean(), false),
   math: v.fallback(v.boolean(), false),
   lastRun: v.fallback(v.nullable(v.string()), null),
   baseline: v.fallback(v.nullable(v.string()), null),
@@ -36,7 +36,7 @@ const PrefsSchema = v.object({
 export type Prefs = v.InferOutput<typeof PrefsSchema>;
 
 export const DEFAULT_PREFS: Prefs = {
-  version: 1, theme: 'system', pace: 'steady', shortcuts: true, welcomed: false, tips: true, math: false,
+  version: 1, theme: 'system', pace: 'steady', shortcuts: true, introduced: false, math: false,
   lastRun: null, baseline: null, lastDay: null, counters: NO_COUNTS, lessons: {},
 };
 /** Also read by public/theme-init.js, which sets the theme before first paint. */

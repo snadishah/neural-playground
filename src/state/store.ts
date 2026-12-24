@@ -21,10 +21,13 @@ import type { EngineEvent, EnginePhase, Frame } from '../worker/protocol.ts';
 import { fitView, viewDomain, type View } from './view.ts';
 
 export type Phase = 'starting' | EnginePhase | 'crashed';
-export type Panel = 'curves' | 'compare';
+export const TABS = ['start', 'train', 'inside', 'why', 'change', 'experiments', 'compare'] as const;
+export type Tab = (typeof TABS)[number];
+/** The three groups of settings on the Change page. */
+export type Subject = 'data' | 'network' | 'learning';
 export type PointFilter = 'all' | 'wrong' | 'train' | 'validation';
 export type Metric = 'loss' | 'accuracy' | 'gradient';
-export type Dialog = 'runs' | 'help' | 'points' | 'share' | 'labs' | 'setup' | null;
+export type Dialog = 'help' | 'points' | 'share' | null;
 export interface UnitRef { readonly l: number; readonly j: number }
 export interface Toast {
   readonly id: number;
@@ -71,10 +74,11 @@ export interface State {
   durable: boolean;
   baseline: RunRecord | null;
 
-  panel: Panel;
+  tab: Tab;
+  subject: Subject;
   /** Whether recorded states are being played back. */
   replaying: boolean;
-  lessonsOpen: boolean;
+  /** The open experiment or hands-on tool. */
   lesson: string | null;
   metric: Metric;
   hiddenSeries: readonly (Series | 'baseline')[];
@@ -97,7 +101,7 @@ const initial = (): State => {
     view: fitView(data), point: null, unit: null, filter: 'all', peek: null, relief: false, layers: { train: true, validation: true },
     trace: null, traceFrame: 0, weight: null, applied: null,
     runs: [], durable: true, baseline: null,
-    panel: 'curves', replaying: false, lessonsOpen: false, lesson: null, metric: 'loss', hiddenSeries: [], diagram: 'diagram',
+    tab: 'start', subject: 'data', replaying: false, lesson: null, metric: 'accuracy', hiddenSeries: [], diagram: 'diagram',
     dialog: null, proposal: null, shareUrl: '', toast: null, prefs: DEFAULT_PREFS, journey: 0, pauseLatency: null,
   };
 };
@@ -228,7 +232,8 @@ function scheduleSave(): void {
 async function saveCurrent(): Promise<RunRecord | null> {
   clearTimeout(saveTimer);
   const { frame, recordId, history, events } = get();
-  if (!frame || frame.step === 0 || get().phase === 'crashed') return null;
+  // An earlier moment may be on show. What counts is how far the run itself got.
+  if (!frame || (frame.rewoundFrom ?? frame.step) === 0 || get().phase === 'crashed') return null;
   try {
     const state = await client.snapshot();
     const upTo = history.filter((p) => p.step <= state.step);
@@ -241,7 +246,7 @@ async function saveCurrent(): Promise<RunRecord | null> {
   } catch (error) {
     // A newer run replaced this one while it was being read. That run was saved before opening.
     if (error instanceof Error && /new run|restarted/.test(error.message)) return null;
-    notify('This run could not be saved in the browser. Export a checkpoint to keep it.', 'error');
+    notify('This run could not be saved in the browser. Save it as a file on the Compare page to keep it.', 'error');
     return null;
   }
 }
@@ -282,9 +287,12 @@ function open(setup: Setup, state: TrainerState | null, record?: RunRecord): voi
 let seeking = false;
 /** The latest place asked for while the worker was still answering the previous request. */
 let wanted: { step: number | null } | null = null;
+/** Where the run is heading. Quick key presses count from here, not from the step still on screen. */
+let heading: { step: number | null } | null = null;
 let replayTimer: ReturnType<typeof setTimeout> | undefined;
 
 function seek(step: number | null): void {
+  heading = { step };
   if (seeking) {
     wanted = { step };
     return;
@@ -295,7 +303,10 @@ function seek(step: number | null): void {
 
 function settleSeek(): void {
   seeking = false;
-  if (!wanted) return;
+  if (!wanted) {
+    heading = null;
+    return;
+  }
   const { step } = wanted;
   wanted = null;
   seek(step);
@@ -310,6 +321,7 @@ function stopReplay(): void {
   stopReplayTimer();
   seeking = false;
   wanted = null;
+  heading = null;
 }
 
 let forking: Promise<void> | null = null;
@@ -330,7 +342,7 @@ function fork(): Promise<void> {
       history: history.filter((p) => p.step <= step), events: events.filter((e) => e.step <= step),
     });
     client.send({ type: 'fork' });
-    if (saved) notify(`Continuing from step ${step}. The longer run is saved.`, 'info', { label: 'Open longer run', run: () => void actions.openRun(saved.id) });
+    if (saved) notify(`Continuing from small step ${step}. The longer run is saved.`, 'info', { label: 'Open longer run', run: () => void actions.openRun(saved.id) });
   })().finally(() => (forking = null));
   return forking;
 }
@@ -358,6 +370,25 @@ function download(name: string, value: unknown): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/* ----------------------------------------------------------------- pages */
+
+function tabOf(hash: string): Tab | null {
+  return TABS.find((t) => t === hash.slice(1)) ?? null;
+}
+
+/** New visitors begin with the introduction, everyone else with the map. */
+const homeTab = (): Tab => (get().prefs.introduced ? 'train' : 'start');
+
+function show(tab: Tab): void {
+  const { tab: from, prefs, trace } = get();
+  if (from === tab) return;
+  if (from === 'start' && !prefs.introduced) setPrefs({ introduced: true });
+  // A chosen neuron and an open trace belong to their own pages.
+  if (trace && tab !== 'why') actions.closeTrace();
+  set({ tab, peek: null, unit: tab === 'inside' ? get().unit : null });
+  window.scrollTo(0, 0);
+}
+
 /* --------------------------------------------------------------- actions */
 
 let booted = false;
@@ -367,6 +398,7 @@ export const actions = {
     if (booted) return;
     booted = true;
     set({ prefs: loadPrefs() });
+    set({ tab: tabOf(location.hash) ?? homeTab() });
     client.start();
     const { prefs } = get();
     client.send({ type: 'pace', epochsPerSecond: PACES[prefs.pace] });
@@ -392,7 +424,9 @@ export const actions = {
     }
     if (damaged > 0) notify(`${damaged} saved run${damaged === 1 ? ' was' : 's were'} damaged and could not be opened.`, 'error');
 
-    window.addEventListener('hashchange', () => actions.openLink(location.hash));
+    window.addEventListener('hashchange', () => {
+      if (!actions.openLink(location.hash)) show(tabOf(location.hash) ?? homeTab());
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') void saveCurrent();
     });
@@ -406,11 +440,12 @@ export const actions = {
     const shared = decodeSetup(hash);
     if (shared.kind === 'none') return false;
     history.replaceState(null, '', location.pathname + location.search);
+    show('train');
     if (shared.kind === 'invalid') {
       notify(`That setup link could not be used. ${shared.error}.`, 'error');
       return false;
     }
-    void actions.startNew(shared.setup).then(() => notify('Opened a shared setup. Press Train to run it.'));
+    void actions.startNew(shared.setup).then(() => notify('Opened a shared setup. Press Train to try it.'));
     return true;
   },
 
@@ -431,7 +466,6 @@ export const actions = {
     if (phase === 'idle') countActivity();
     pausedAt = null;
     set({ ghost: null, phase: 'training' });
-    if (!get().prefs.welcomed) setPrefs({ welcomed: true });
     client.send({ type: 'train', until });
     travel('train');
   },
@@ -458,7 +492,6 @@ export const actions = {
   async reset(): Promise<void> {
     stopReplay();
     const saved = await saveCurrent();
-    const { setup } = get();
     set({
       history: [], events: [], frame: null, surface: null, units: null, ghost: null, halted: null, recordId: newId(),
       trace: null, applied: null,
@@ -467,8 +500,8 @@ export const actions = {
     client.open({ type: 'reset' });
     sendView();
     if (saved) {
-      notify(`Back to the starting weights for seed ${setup.seed}. The earlier run is saved.`, 'info', {
-        label: 'Undo reset', run: () => void actions.openRun(saved.id),
+      notify(`It forgot everything and is back at the start. The earlier run is saved.`, 'info', {
+        label: 'Undo', run: () => void actions.openRun(saved.id),
       });
     }
   },
@@ -478,7 +511,7 @@ export const actions = {
     const { healthy } = halted;
     open(healthy.setup, healthy);
     set({ recordId, events, history: history.filter((p) => p.step < healthy.step) });
-    notify(`Restored step ${healthy.step}. Lower the learning rate before training again.`);
+    notify(`Went back to step ${healthy.step}. Make the correction size smaller before training again.`);
   },
   /** Shows the recorded state nearest to `step`, or the newest one for null. */
   rewind(step: number | null): void {
@@ -487,6 +520,15 @@ export const actions = {
     if (get().phase === 'idle' || get().phase === 'halted' || get().phase === 'crashed') return;
     set({ ghost: null });
     seek(step);
+  },
+  /** One saved moment back or forward. */
+  rewindBy(direction: -1 | 1): void {
+    const { frame } = get();
+    if (!frame) return;
+    const newest = frame.rewoundFrom ?? frame.step;
+    const from = heading ? heading.step ?? newest : frame.step;
+    const next = direction < 0 ? frame.tape.findLast((m) => m.step < from) : frame.tape.find((m) => m.step > from);
+    if (next) actions.rewind(next.step === newest ? null : next.step);
   },
   /** Plays the recorded states from the one on show, or from the start when the newest is showing. */
   replay(): void {
@@ -617,14 +659,21 @@ export const actions = {
   closeTrace(): void {
     set({ trace: null, applied: null, traceFrame: 0 });
   },
-  setPanel(panel: Panel): void {
-    set({ panel });
+  /** Opens a page. The address changes too, so Back works and pages can be linked. */
+  go(tab: Tab): void {
+    if (tabOf(location.hash) === tab) show(tab);
+    else location.hash = tab;
+  },
+  /** Opens the page that follows one dot, and starts following it. */
+  follow(): void {
+    actions.go('why');
+    actions.openTrace();
   },
 
   /* runs */
   async pinBaseline(id?: string): Promise<void> {
     const record = id ? get().runs.find((r) => r.id === id) : await saveCurrent();
-    if (!record) return notify('Train at least one step before pinning a baseline.', 'error');
+    if (!record) return notify('Train a little before keeping a run.', 'error');
     // A copy, so the baseline stays fixed while the original run continues.
     const baseline: RunRecord = id ? record : { ...record, id: newId() };
     if (!id) await library.put(baseline);
@@ -653,7 +702,7 @@ export const actions = {
     if (wasBaseline) actions.clearBaseline();
     await refreshRuns();
     notify(`Deleted ${runTitle(record.checkpoint.state.setup)}.`, 'info', {
-      label: 'Undo delete',
+      label: 'Undo',
       run: () => void library.put(record).then(refreshRuns).then(() => {
         if (wasBaseline) {
           set({ baseline: record });
@@ -670,29 +719,29 @@ export const actions = {
     download(`neural-playground-${setup.dataset}-seed${setup.seed}-step${step}.json`, checkpoint);
   },
   async importFile(file: File): Promise<void> {
-    if (file.size > MAX_FILE_BYTES) return notify('The file is larger than 5 MB, so it is not a checkpoint.', 'error');
+    if (file.size > MAX_FILE_BYTES) return notify('The file is larger than 5 MB, so it is not a saved run.', 'error');
     const parsed = parseCheckpointText(await file.text());
-    if (!parsed.ok) return notify(`Could not import ${file.name}. ${parsed.error}.`, 'error');
+    if (!parsed.ok) return notify(`Could not open ${file.name}. ${parsed.error}.`, 'error');
     if (get().phase === 'training') actions.pause();
     await saveCurrent();
     const record: RunRecord = { id: newId(), savedAt: Date.now(), checkpoint: parsed.value };
     open(parsed.value.state.setup, parsed.value.state, record);
     set({ dialog: null });
-    notify(`Imported ${file.name} at step ${parsed.value.state.step}.`);
+    notify(`Opened ${file.name} at small step ${parsed.value.state.step}.`);
   },
   async share(): Promise<void> {
     const url = location.href.split('#')[0] + encodeSetup(get().setup);
     set({ shareUrl: url });
     try {
       await navigator.clipboard.writeText(url);
-      notify('Setup link copied. It recreates the data, network and settings, not the trained weights.');
+      notify('Link copied. It opens the same dots, network and settings, not what the network learned.');
     } catch {
       set({ dialog: 'share' });
     }
   },
 
   /* interface */
-  set(patch: Partial<Pick<State, 'dialog' | 'lessonsOpen' | 'lesson' | 'metric' | 'diagram' | 'toast'>>): void {
+  set(patch: Partial<Pick<State, 'dialog' | 'subject' | 'lesson' | 'metric' | 'diagram' | 'toast'>>): void {
     set(patch);
   },
   toggleSeries(series: Series | 'baseline'): void {
@@ -701,9 +750,6 @@ export const actions = {
   },
   setTheme(theme: Theme): void {
     setPrefs({ theme });
-  },
-  setTips(tips: boolean): void {
-    setPrefs({ tips });
   },
   setMath(math: boolean): void {
     setPrefs({ math });
@@ -719,11 +765,11 @@ export const actions = {
   },
   resetLessons(): void {
     setPrefs({ lessons: {} });
-    notify('Lesson progress cleared.');
+    notify('Experiment progress cleared.');
   },
   resetCounters(): void {
     setPrefs({ counters: NO_COUNTS, lastDay: null });
-    notify('Local counters set to zero.');
+    notify('Totals set to zero.');
   },
   exportCounters(): void {
     download('neural-playground-counters.json', { format: 'neural-playground/counters', version: 1, ...get().prefs.counters });
@@ -732,9 +778,9 @@ export const actions = {
     const keep = get().prefs;
     await library.clear();
     set({ baseline: null });
-    setPrefs({ ...DEFAULT_PREFS, theme: keep.theme, welcomed: true });
+    setPrefs({ ...DEFAULT_PREFS, theme: keep.theme, introduced: true });
     await refreshRuns();
-    notify('Deleted all saved runs, lesson progress and counters from this browser.');
+    notify('Deleted all saved runs, experiment progress and totals from this browser.');
   },
 };
 

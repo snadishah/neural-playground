@@ -1,111 +1,70 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './app.ts';
 
-for (const [width, height] of [[360, 800], [390, 844], [640, 400], [768, 1024], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]] as const) {
-  test(`[SCR1] ${width}×${height}: fits, nothing clipped, whole journey works`, async ({ app, page }) => {
+const TABS = ['train', 'inside', 'why', 'change', 'experiments', 'compare'] as const;
+
+const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** Controls that stick out of the window, or that something else covers. */
+const unreachable = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main button, main select, main input:not(.sr-only), .utilities button')]
+  .filter((e) => {
+    if (!e.checkVisibility()) return false;
+    e.scrollIntoView({ block: 'center' });
+    const r = e.getBoundingClientRect();
+    if (r.width < 2) return false;
+    if (r.right > innerWidth + 1 || r.left < -1) return true;
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    // A styled radio or checkbox is covered by its own label on purpose.
+    return !(hit && (e.contains(hit) || hit.contains(e) || e.closest('label')?.contains(hit)));
+  }).map((e) => e.getAttribute('aria-label') ?? e.closest('label')?.textContent ?? e.textContent));
+
+for (const [width, height] of [[320, 700], [360, 800], [390, 844], [640, 400], [768, 1024], [1024, 768], [1280, 800], [1440, 900], [1920, 1080]] as const) {
+  test(`[SCR1] ${width}×${height}: every page fits, nothing is covered, whole journey works`, async ({ app, page }) => {
     await page.setViewportSize({ width, height });
-    await page.waitForTimeout(150);
-    const small = width < 760;
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    const clipped = await page.evaluate(() => [...document.querySelectorAll('button, select, h1, h2, dd, dt')]
-      .filter((e) => {
-        const r = e.getBoundingClientRect();
-        return r.width > 1 && !e.closest('.sr-only, .frames, .rail') && (r.right > innerWidth + 1 || r.left < -1);
-      }).map((e) => e.textContent || e.getAttribute('aria-label')));
-    expect(clipped).toEqual([]);
-    // Nothing covers or cuts off a control: a click at its center reaches it.
-    const covered = await page.evaluate(() => [...document.querySelectorAll('.topbar button, .surface button, .surface input, .point-bar button, .action-bar button')]
-      .filter((e) => {
-        const r = e.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return r.bottom < innerHeight - 90 && !(hit && (e.contains(hit) || hit.contains(e)) && hit !== document.body);
-      }).map((e) => e.getAttribute('aria-label') ?? e.closest('label')?.textContent ?? e.textContent));
-    expect(covered).toEqual([]);
-
     await app.trainFor(1);
-    if (small) {
-      await app.button('Setup').click();
-      const panel = app.dialog('Setup');
-      await expect(panel).toBeVisible();
-      await panel.getByRole('textbox', { name: 'Batch size', exact: true }).fill('8');
-      await panel.getByRole('textbox', { name: 'Batch size', exact: true }).press('Enter');
-      await expect.poll(async () => (await app.setup()).batchSize).toBe(8);
-      await app.button('Close Setup').click();
-      await expect(panel).toBeHidden();
-      await app.button('Menu').click();
-      await app.dialog('Menu').getByRole('button', { name: 'Saved runs' }).click();
-      await expect(app.dialog('Saved runs')).toBeVisible();
-      await page.keyboard.press('Escape');
+    for (const tab of TABS) {
+      await app.go(tab);
+      await page.waitForTimeout(100);
+      expect(await sideways(page), tab).toBeLessThanOrEqual(0);
+      expect(await unreachable(page), tab).toEqual([]);
     }
-    if (!small) {
-      for (const name of ['Data', 'Network', 'Learning'] as const) {
-        await app.settings(name);
-        const box = (await page.getByRole('region', { name: `${name} settings` }).boundingBox())!;
-        expect(box.x, name).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width, name).toBeLessThanOrEqual(width);
-      }
-      await app.closeSettings();
+    for (const name of ['The network', 'How it learns'] as const) {
+      await app.settings(name);
+      expect(await sideways(page), name).toBeLessThanOrEqual(0);
+      expect(await unreachable(page), name).toEqual([]);
     }
-    await app.button('Next point').click();
-    await app.button('Trace').click();
-    await expect.poll(() => app.get((s) => s.trace !== null)).toBe(true);
+    await app.follow();
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
     const step = await app.step();
-    await app.button('Apply one batch').click();
+    await app.lastStep();
+    await app.button('Make this change').click();
     await expect.poll(() => app.step()).toBe(step + 1);
-    await expect(page.getByText(/^Verified/)).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(page.getByText(/^Done, and it matches/)).toBeVisible();
+    expect(await sideways(page)).toBeLessThanOrEqual(0);
   });
 }
 
-for (const width of [1180, 1280, 1440, 1600]) {
-  test(`[SCR4] ${width}: Experiments and Trace open together leave every control reachable`, async ({ app, page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await app.button('Experiments').click();
-    await app.button('Next point').click();
-    await app.button('Trace').click();
-    await expect(app.button('Close trace')).toBeVisible();
-    await page.waitForTimeout(300);
-    const covered = await page.evaluate(() => [...document.querySelectorAll('.stage button, .stage select, .controls button, .rail button')]
-      .filter((e) => {
-        const r = e.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-        return r.width > 0 && !(hit && (e.contains(hit) || hit.contains(e)));
-      }).map((e) => e.getAttribute('aria-label') ?? e.textContent));
-    expect(covered).toEqual([]);
-    await app.button('Close trace').click();
-    await expect(page.getByTestId('surface')).toBeVisible();
-  });
-}
-
-test('[SCR2] small-screen menu reaches every tool', async ({ app, page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, title] of [['Saved runs', 'Saved runs'], ['Labs', 'Labs'], ['Help and data', 'Help and data']] as const) {
-    await app.button('Menu').click();
-    await app.dialog('Menu').getByRole('button', { name, exact: true }).click();
-    await expect(app.dialog(title)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(app.dialog(title)).toBeHidden();
+test('[SCR2] the introduction fits a phone and its buttons are always in view', async ({ page, app }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await app.go('start');
+  for (let part = 1; part <= 7; part++) {
+    expect(await sideways(page), `part ${part}`).toBeLessThanOrEqual(0);
+    await expect(page.locator('.intro-nav .button.primary')).toBeInViewport();
+    if (part < 7) await app.button('Next').click();
   }
-  await app.button('Menu').click();
-  await app.dialog('Menu').getByRole('button', { name: /^Theme/ }).click();
-  expect(await app.get((s) => s.prefs.theme)).toBe('light');
-  await app.dialog('Menu').getByRole('button', { name: 'Share setup' }).click();
-  await expect(page.getByText(/Setup link copied|did not allow copying/)).toBeVisible();
 });
 
-test('[SCR3] dialogs never scroll sideways on a 360-pixel phone', async ({ app, page }) => {
+test('[SCR3] help, lists and tools never scroll sideways on a 360-pixel phone', async ({ app, page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await app.steps(1);
-  await app.saved();
   const wide = () => page.evaluate(() => { const b = document.querySelector('.modal-body')!; return b.scrollWidth - b.clientWidth; });
-  for (const name of ['Labs', 'Saved runs', 'Help and data'] as const) {
-    await app.button('Menu').click();
-    await app.dialog('Menu').getByRole('button', { name, exact: true }).click();
-    await expect(app.dialog(name)).toBeVisible();
-    expect(await wide(), name).toBeLessThanOrEqual(0);
-    if (name === 'Labs') {
-      await app.choose('Lab', 'Attention');
-      expect(await wide(), 'Attention').toBeLessThanOrEqual(0);
-    }
-    await page.keyboard.press('Escape');
+  await app.button('Help').click();
+  await expect(app.dialog('Help')).toBeVisible();
+  expect(await wide()).toBeLessThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await app.go('experiments');
+  for (const name of [/^How computers see edges/, /^Which words matter/]) {
+    await app.button(name).click();
+    expect(await sideways(page), String(name)).toBeLessThanOrEqual(0);
+    await app.button('All experiments').click();
   }
 });

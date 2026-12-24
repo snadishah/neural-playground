@@ -30,11 +30,11 @@ test.describe('under a repository path', () => {
     const failed: string[] = [];
     page.on('response', (r) => { if (r.status() >= 400) failed.push(r.url()); });
     const app = new App(page);
-    await app.open(`http://127.0.0.1:${(server.address() as AddressInfo).port}${BASE}`);
+    await app.open(`http://127.0.0.1:${(server.address() as AddressInfo).port}${BASE}#train`);
     await app.trainFor(1);
-    await app.button('Trace').click();
+    await app.follow();
     await page.getByRole('checkbox', { name: 'Show the math' }).click();
-    await expect(page.locator('.trace-main .katex').first()).toBeVisible();
+    await expect(page.locator('.trace .katex').first()).toBeVisible();
     await app.saved();
     const step = await app.step();
     await page.reload();

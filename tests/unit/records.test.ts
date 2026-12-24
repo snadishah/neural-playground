@@ -34,14 +34,14 @@ describe('share links', () => {
     expect(encodeSetup(DEFAULT_SETUP).length).toBeLessThan(200);
   });
   it.each([
-    ['#setup=1&n=99999', 'Points must be at most 1000'],
-    ['#setup=1&n=abc', 'Points must be a number'],
-    ['#setup=1&lr=Infinity', 'Learning rate must be finite'],
-    ['#setup=1&lr=', 'Learning rate must be a number'],
-    ['#setup=1&layers=4-4-4-4-4-4', 'Use at most 5 hidden layers'],
-    ['#setup=1&layers=99', 'Units must be at most 32'],
-    ['#setup=1&layers=4--4', 'Units must be a number'],
-    ['#setup=1&data=__proto__', 'Dataset must be one of moons, xor, circles, blobs, spirals'],
+    ['#setup=1&n=99999', 'Number of dots must be at most 1000'],
+    ['#setup=1&n=abc', 'Number of dots must be a number'],
+    ['#setup=1&lr=Infinity', 'Correction size must be finite'],
+    ['#setup=1&lr=', 'Correction size must be a number'],
+    ['#setup=1&layers=4-4-4-4-4-4', 'Use at most 5 layers'],
+    ['#setup=1&layers=99', 'Neurons in a layer must be at most 32'],
+    ['#setup=1&layers=4--4', 'Neurons in a layer must be a number'],
+    ['#setup=1&data=__proto__', 'Pattern must be one of moons, xor, circles, blobs, spirals'],
     ['#setup=9', 'The link uses setup version 9; this app reads version 1'],
     [`#setup=1&x=${'a'.repeat(500)}`, 'The link is too long to be a setup link'],
   ])('rejects %s', (hash, error) => {
@@ -78,7 +78,7 @@ describe('checkpoints', () => {
     ['future version', (c) => (c.version = 99), /format 99/],
     ['unknown old version', (c) => (c.version = 0), /not supported/],
     ['missing version', (c) => delete c.version, /no version/],
-    ['foreign file', (c) => (c.format = 'other'), /not a Neural Playground/],
+    ['foreign file', (c) => (c.format = 'other'), /not a run saved by/],
     ['null weight', (c) => (c.state.weights[0][0] = null), /weights/],
     ['wrong weight count', (c) => c.state.weights[0].pop(), /Weight shapes/],
     ['wrong bias count', (c) => c.state.biases[1].push(0), /Bias shapes/],
@@ -86,8 +86,8 @@ describe('checkpoints', () => {
     ['altered split', (c) => c.split.train.reverse(), /split/],
     ['cursor past end', (c) => (c.state.cursor = 1e6), /cursor/],
     ['duplicate order', (c) => (c.state.order[0] = c.state.order[1]), /order/],
-    ['setup out of range', (c) => (c.state.setup.n = 1e9), /Points/],
-    ['huge layer', (c) => (c.state.setup.hidden = [1e9]), /Units/],
+    ['setup out of range', (c) => (c.state.setup.n = 1e9), /Number of dots/],
+    ['huge layer', (c) => (c.state.setup.hidden = [1e9]), /Neurons/],
   ])('rejects %s', (_name, edit, pattern) => {
     const r = mutate(edit);
     expect(r.ok).toBe(false);
@@ -102,7 +102,7 @@ describe('checkpoints', () => {
 });
 
 it('formats settings for people', () => {
-  expect(formatSetting('hidden', [])).toBe('none (linear)');
+  expect(formatSetting('hidden', [])).toBe('none');
   expect(formatSetting('hidden', [4, 3])).toBe('4 × 3');
   expect(formatSetting('trainFrac', 0.7)).toBe('70%');
 });

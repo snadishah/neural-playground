@@ -16,9 +16,9 @@ export function layoutNetwork(sizes: readonly number[], width: number, height: n
   const top = 30;
   const tallest = Math.max(...sizes);
   const gap = Math.min(66, (height - top - 10) / tallest);
-  const column = (width - 40) / (sizes.length - 0.35);
+  const column = (width - 56) / (sizes.length - 0.35);
   const tile = Math.max(6, Math.min(50, gap * 0.8, column * 0.62));
-  const left = 40 + tile / 2;
+  const left = 56 + tile / 2;
   const right = Math.max(24, tile / 2 + 12);
   const mid = top + (height - top) / 2;
   return {

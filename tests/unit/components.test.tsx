@@ -8,7 +8,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const { NumberField, Toaster } = await import('../../src/views/ui.tsx');
-const { RunControls } = await import('../../src/views/TopBar.tsx');
+const { StepButtons, TrainButton } = await import('../../src/views/Run.tsx');
 const { Dialogs } = await import('../../src/views/dialogs.tsx');
 const { actions, useStore } = await import('../../src/state/store.ts');
 const linear = { toSlider: (x: number) => x, fromSlider: (x: number) => x, min: 0, max: 10, step: 1 };
@@ -48,16 +48,16 @@ describe('NumberField', () => {
   });
 });
 
-describe('RunControls', () => {
+describe('run buttons', () => {
   test.each([
-    ['starting', { Train: true, 'Step batch': true, 'Step epoch': true, Reset: true }],
-    ['idle', { Train: false, 'Step batch': false, 'Step epoch': false, Reset: true }],
-    ['training', { Pause: false, 'Step batch': true, 'Step epoch': true }],
-    ['halted', { Train: true, 'Step batch': true, 'Step epoch': true, Reset: false }],
-    ['crashed', { Train: true, 'Step batch': true, 'Step epoch': true, Reset: true }],
+    ['starting', { Train: true, 'One small step': true, 'One full round': true, 'Start over': true }],
+    ['idle', { Train: false, 'One small step': false, 'One full round': false, 'Start over': true }],
+    ['training', { Pause: false, 'One small step': true, 'One full round': true }],
+    ['halted', { Train: true, 'One small step': true, 'One full round': true, 'Start over': false }],
+    ['crashed', { Train: true, 'One small step': true, 'One full round': true, 'Start over': true }],
   ] as const)('%s', (phase, expected) => {
     useStore.setState({ phase, frame: null });
-    render(<RunControls />);
+    render(<><TrainButton /><StepButtons /></>);
     for (const [name, disabled] of Object.entries(expected)) {
       expect(screen.getByRole('button', { name }).getAttribute('aria-disabled'), name).toBe(String(disabled));
     }
@@ -65,8 +65,8 @@ describe('RunControls', () => {
   test('an unavailable button does nothing when clicked', () => {
     const step = vi.spyOn(actions, 'step').mockImplementation(() => {});
     useStore.setState({ phase: 'training' });
-    render(<RunControls />);
-    fireEvent.click(screen.getByRole('button', { name: 'Step batch' }));
+    render(<><TrainButton /><StepButtons /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'One small step' }));
     expect(step).not.toHaveBeenCalled();
     step.mockRestore();
   });
@@ -93,8 +93,8 @@ describe('dialogs', () => {
     const start = vi.spyOn(actions, 'startNew').mockReturnValue(new Promise(() => {}));
     useStore.setState({ proposal: { next: { ...setup, dataset: 'xor', seed: 7 }, changed: ['dataset', 'seed'] } });
     render(<Dialogs />);
-    expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['DatasetMoons → XOR', 'Seed42 → 7']);
-    const go = screen.getByRole('button', { name: 'Save and start new' });
+    expect(screen.getAllByRole('listitem').map((l) => l.textContent)).toEqual(['PatternMoons → Corners', 'Shuffle number42 → 7']);
+    const go = screen.getByRole('button', { name: 'Save it and start new' });
     fireEvent.click(go);
     fireEvent.click(go);
     expect(start).toHaveBeenCalledTimes(1);

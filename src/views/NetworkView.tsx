@@ -5,7 +5,7 @@ import { actions, frameNetwork, probability, useStore, type State } from '../sta
 import { viewDomain } from '../state/view.ts';
 import { tokens } from '../theme/tokens.ts';
 import { drawUnits, edgePath, layoutNetwork, type Layout, type NetworkScene } from './drawNetwork.ts';
-import { fixed, percent, precise, subscript, whole } from './format.ts';
+import { fixed, percent, precise, whole } from './format.ts';
 import { scaleLinear } from './scales.ts';
 import { Button, Segmented, useMedia, useSize } from './ui.tsx';
 
@@ -15,9 +15,9 @@ const WIDTH_CLAMP = 3;
 const EDGE_LIMIT = 600;
 const edgeWidth = scaleLinear([0, WIDTH_CLAMP], [0.5, 6]);
 
-const layerName = (l: number, layers: number) => (l === layers - 1 ? 'Output' : `Hidden ${l + 1}`);
-export const unitName = (l: number, j: number, layers: number) => (l === layers - 1 ? 'Output unit' : `Layer ${l + 1}, unit ${j + 1}`);
-const sourceName = (l: number, i: number) => (l === 0 ? `x${subscript(i + 1)}` : `unit ${i + 1}`);
+const layerName = (l: number, layers: number) => (l === layers - 1 ? 'Answer' : `Layer ${l + 1}`);
+export const unitName = (l: number, j: number, layers: number) => (l === layers - 1 ? 'Last neuron' : `Layer ${l + 1}, neuron ${j + 1}`);
+const sourceName = (l: number, i: number) => (l === 0 ? ['across', 'up'][i]! : `neuron ${i + 1}`);
 
 /** Activations of the selected point, or training-set means when none is selected. */
 /** The last unit's output is shown as the probability it stands for, not the raw score. */
@@ -37,18 +37,18 @@ function activity(s: State): { input: readonly number[]; z: Float64Array[] | nul
   return { input: [...input], z: ws.z, a: withProbability(ws.a, (ws.z.at(-1)!)[0]!) };
 }
 
-export function NetworkView() {
+/** `bare` leaves out the choice of views, where the picture only supports something else. */
+export function NetworkView({ bare = false }: { bare?: boolean }) {
   const mode = useStore((s) => s.diagram);
-  const unit = useStore((s) => s.unit);
+  const table = !bare && mode === 'table';
   return (
-    <section className="network" aria-labelledby="network-title">
-      <header className="scene-head">
-        <h2 id="network-title">Network</h2>
+    <section className="network card" aria-label="The network">
+      {!bare && (
         <Segmented compact label="Network view" value={mode} onChange={(diagram) => actions.set({ diagram })}
-          options={[{ value: 'diagram', label: 'Diagram' }, { value: 'table', label: 'Table' }]} />
-      </header>
-      {mode === 'diagram' ? <Diagram /> : <UnitTable />}
-      <div className="network-foot">{unit ? <Inspector /> : <Legend />}</div>
+          options={[{ value: 'diagram', label: 'Picture' }, { value: 'table', label: 'Numbers' }]} />
+      )}
+      {table ? <UnitTable /> : <Diagram />}
+      {!table && <Legend />}
     </section>
   );
 }
@@ -57,7 +57,7 @@ export function NetworkView() {
 const PULSE_MS = 220;
 /** Narrow columns only have room for the layer's number. */
 const columnName = (c: number, layers: number, short: boolean) =>
-  c === 0 ? (short ? 'In' : 'Inputs') : c === layers ? (short ? 'Out' : 'Output') : short ? String(c) : layerName(c - 1, layers);
+  c === 0 ? (short ? 'In' : 'Goes in') : c === layers ? 'Answer' : short ? String(c) : layerName(c - 1, layers);
 
 /** Which gaps between layers the signal crosses when Trace arrives at a step. */
 function journeyOf(step: number, weight: WeightRef, layers: number): { gaps: number[]; backward: boolean } {
@@ -139,10 +139,11 @@ function Diagram() {
       unsubscribe();
     };
   }, [layout, path, shape, width, height]);
+  const ready = width > 0;
 
   // The signal runs forward to the prediction, then the error runs back.
   useEffect(() => {
-    if (!trace || !weight || still) return;
+    if (!trace || !weight || still || !ready) return;
     const { gaps, backward } = journeyOf(stage, weight, trace.net.weights.length);
     if (gaps.length === 0) return;
     let queued = 0;
@@ -161,13 +162,13 @@ function Diagram() {
       pulse.current = null;
       repaint.current();
     };
-  }, [stage, trace, weight, still]);
+  }, [stage, trace, weight, still, ready]);
 
   const layers = layout.sizes.length - 1;
   const count = Math.min(layout.total, EDGE_LIMIT);
   const describe = (ref: WeightRef) => {
     const w = useStore.getState().frame?.weights[ref.l]?.[ref.j * layout.sizes[ref.l]! + ref.i];
-    return w === undefined ? null : `Weight ${sourceName(ref.l, ref.i)} → ${unitName(ref.l, ref.j, layers)}: ${precise(w, 6)}`;
+    return w === undefined ? null : `${sourceName(ref.l, ref.i)} → ${unitName(ref.l, ref.j, layers).toLowerCase()}: strength ${precise(w, 6)}`;
   };
   const edgeAt = (target: EventTarget) => {
     const index = (target as Element).getAttribute('data-edge');
@@ -193,7 +194,7 @@ function Diagram() {
     <div className={`diagram ${trace ? 'tracing' : ''}`} data-stage={trace ? stage : undefined} ref={measure}>
       {width > 0 && (
         <>
-          <svg width={width} height={height} role="group" aria-label="Network diagram. Arrow keys move between units.">
+          <svg width={width} height={height} role="group" aria-label="Network diagram. Arrow keys move between neurons.">
             {layout.sizes.map((_, c) => (
               <text key={c} x={layout.x(c)} y={15} className="layer-label" textAnchor="middle">{columnName(c, layers, layout.x(1) - layout.x(0) < 62)}</text>
             ))}
@@ -211,11 +212,11 @@ function Diagram() {
             </g>
             <g ref={nodes}>
               {[0, 1].map((i) => (
-                <text key={`x${i}`} className="input-label" x={layout.x(0) - tile / 2 - 8} y={layout.y(0, i)} dy="0.35em" textAnchor="end">x<tspan className="sub" dy="0.3em">{i + 1}</tspan></text>
+                <text key={`x${i}`} className="input-label" x={layout.x(0) - tile / 2 - 8} y={layout.y(0, i)} dy="0.35em" textAnchor="end">{sourceName(0, i)}</text>
               ))}
               {order.map(({ l, j }) => (
                 <g key={`${l}-${j}`} data-node={`${l}-${j}`} role="button" tabIndex={current.l === l && current.j === j ? 0 : -1}
-                  aria-pressed={unit?.l === l && unit.j === j} className="node"
+                  aria-label={unitName(l, j, layers)} aria-pressed={unit?.l === l && unit.j === j} className="node"
                   transform={`translate(${layout.x(l + 1)} ${layout.y(l + 1, j)})`}
                   onPointerEnter={(e) => { if (e.pointerType === 'mouse') actions.setPeek({ l, j }); }}
                   onPointerLeave={() => actions.setPeek(null)}
@@ -241,7 +242,7 @@ function Diagram() {
         </>
       )}
       <p className="hover-readout" aria-hidden="true" hidden={hover === null}>{hover}</p>
-      <span className="sr-only">{point === null ? '' : `Point ${point} is marked on every unit.`}</span>
+      <span className="sr-only">{point === null ? '' : `Dot ${point} is marked on every neuron.`}</span>
     </div>
   );
 }
@@ -275,7 +276,7 @@ function labelNodes(group: SVGGElement, s: State, layout: Layout): void {
   const layers = layout.sizes.length - 1;
   a.forEach((values, l) => values.forEach((v, j) => {
     group.querySelector(`[data-node="${l}-${j}"]`)?.setAttribute('aria-label',
-      `${unitName(l, j, layers)}, ${s.point === null ? 'mean activation' : 'activation'} ${fixed(v)}${isInactive(s, l, j) ? ', inactive for every training point' : ''}`);
+      `${unitName(l, j, layers)}, ${s.point === null ? 'passes on, on average,' : 'passes on'} ${fixed(v)}${isInactive(s, l, j) ? ', off for every practice dot' : ''}`);
   }));
 }
 
@@ -286,62 +287,56 @@ export function isInactive({ frame }: Pick<State, 'frame'>, l: number, j: number
 
 function Legend() {
   const total = useStore((s) => s.setup.hidden.reduce((sum, n, l) => sum + n * (l ? s.setup.hidden[l - 1]! : 2), 0) + (s.setup.hidden.at(-1) ?? 2));
-  const scaled = useStore((s) => s.setup.activation === 'relu' || s.setup.activation === 'linear');
   return (
-    <div className="legend">
-      <p>Each square is one unit, colored by what it outputs at every spot on the map. Pick one to see it large.</p>
-      <p>
-        <span><i className="ramp" aria-hidden="true" />negative to positive output</span>
-        <span><svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" className="edge positive" strokeWidth="3" /></svg>positive weight</span>
-        <span><svg width="26" height="8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" className="edge negative" strokeWidth="3" /></svg>negative weight</span>
-        <span>Thicker is stronger, up to {WIDTH_CLAMP}.</span>
-        {scaled && <span>Each unit’s color is scaled to its own largest output.</span>}
-        {total > EDGE_LIMIT && <span>Showing the {EDGE_LIMIT} strongest of {whole(total)} weights.</span>}
-      </p>
-    </div>
+    <ul className="legend" aria-label="What the lines and colors mean">
+      <li><svg width="30" height="8" aria-hidden="true"><line x1="1" x2="29" y1="4" y2="4" className="edge positive" strokeWidth="3" /></svg>Orange line: passes the number on</li>
+      <li><svg width="30" height="8" aria-hidden="true"><line x1="1" x2="29" y1="4" y2="4" className="edge negative" strokeWidth="3" /></svg>Dashed blue line: flips its sign</li>
+      <li>Thicker line: matters more</li>
+      <li><i className="ramp" aria-hidden="true" />Low to high answer</li>
+      {total > EDGE_LIMIT && <li>Showing the {EDGE_LIMIT} strongest of {whole(total)} lines</li>}
+    </ul>
   );
 }
 
-/** Exact values for the chosen unit and its incoming weights. */
-function Inspector() {
+/** The chosen neuron: its numbers, and the lines that feed it. */
+export function Inspector() {
   const unit = useStore((s) => s.unit);
   const frame = useStore((s) => s.frame);
   const point = useStore((s) => s.point);
   const weight = useStore((s) => s.weight);
   const data = useStore((s) => s.data);
   const phase = useStore((s) => s.phase);
-  if (!unit || !frame || !frame.weights[unit.l] || unit.j >= frame.biases[unit.l]!.length) {
-    return null;
-  }
+  if (!unit || !frame || !frame.weights[unit.l] || unit.j >= frame.biases[unit.l]!.length) return null;
   const { l, j } = unit;
   const layers = frame.weights.length;
   const nIn = frame.weights[l]!.length / frame.biases[l]!.length;
   const from = weight?.l === l && weight.j === j ? weight.i : 0;
   const { z, a } = activity({ ...useStore.getState(), frame, point, data });
+  const relu = frame.setup.activation === 'relu' && l < layers - 1;
   return (
     <div className="inspector" data-testid="inspector">
-      <p>
-        <strong>{unitName(l, j, layers)}</strong>
-        <span>bias <span className="num">{precise(frame.biases[l]![j]!)}</span></span>
-        {z
-          ? <><span>z <span className="num">{precise(z[l]![j]!)}</span></span><span>a <span className="num">{precise(a[l]![j]!)}</span></span></>
-          : <span>mean a <span className="num">{precise(a[l]![j]!)}</span></span>}
-        {frame.setup.activation === 'relu' && l < layers - 1 && (
-          <span className={isInactive({ frame }, l, j) ? 'verdict wrong' : ''}>on for {percent(frame.unitActive[l]![j]!)} of training points</span>
-        )}
-      </p>
-      <p>
-        <label htmlFor="incoming">Weight from</label>
+      <h3>{unitName(l, j, layers)}</h3>
+      <p>{l === layers - 1 ? 'This one gives the final answer. It mixes everything the neurons before it say.' : 'Blue is where its answer is low, orange is where it is high. The next column mixes these answers.'}</p>
+      <dl className="ledger">
+        <div><dt>Its own nudge (bias)</dt><dd>{precise(frame.biases[l]![j]!)}</dd></div>
+        {z && <div><dt>Total for dot {point}</dt><dd>{precise(z[l]![j]!)}</dd></div>}
+        <div><dt>{z ? `Passes on for dot ${point}` : 'Passes on, on average'}</dt><dd>{precise(a[l]![j]!)}</dd></div>
+        {relu && <div className={isInactive({ frame }, l, j) ? 'verdict wrong' : ''}><dt>Switched on for</dt><dd>{percent(frame.unitActive[l]![j]!)} of practice dots</dd></div>}
+      </dl>
+      <div className="incoming">
+        <label htmlFor="incoming">Line coming from</label>
         <select id="incoming" value={from} onChange={(e) => actions.selectWeight({ l, j, i: Number(e.target.value) })}>
           {Array.from({ length: nIn }, (_, i) => <option key={i} value={i}>{sourceName(l, i)}</option>)}
         </select>
-        <span className="num" data-testid="incoming-weight">{precise(frame.weights[l]![j * nIn + from]!, 6)}</span>
-        <Button look="quiet" disabled={phase === 'halted' || phase === 'crashed'} why="Restore a valid state first" onClick={() => {
+        <span>strength <strong className="num" data-testid="incoming-weight">{precise(frame.weights[l]![j * nIn + from]!, 6)}</strong></span>
+      </div>
+      <div className="row-actions">
+        <Button icon="route" disabled={phase === 'halted' || phase === 'crashed'} why="Go back to a working state first" onClick={() => {
           actions.selectWeight({ l, j, i: from });
-          actions.openTrace();
-        }}>Trace this weight</Button>
-        <Button look="quiet" onClick={() => actions.selectUnit(null)}>Done</Button>
-      </p>
+          actions.follow();
+        }}>Follow this line</Button>
+        <Button look="quiet" onClick={() => actions.selectUnit(null)}>Show the whole network</Button>
+      </div>
     </div>
   );
 }
@@ -356,10 +351,10 @@ function UnitTable() {
   const { z, a } = activity({ ...useStore.getState(), frame, point, data });
   const layers = frame.weights.length;
   return (
-    <div className="table-scroll" tabIndex={0} role="region" aria-label="Units">
+    <div className="table-scroll" tabIndex={0} role="region" aria-label="Neurons">
       <table>
         <thead>
-          <tr><th scope="col">Unit</th><th scope="col">Bias</th>{z && <th scope="col">z</th>}<th scope="col">{z ? 'a' : 'Mean a'}</th><th scope="col">Input &gt; 0</th></tr>
+          <tr><th scope="col">Neuron</th><th scope="col">Nudge (bias)</th>{z && <th scope="col">Total</th>}<th scope="col">{z ? 'Passes on' : 'Passes on, average'}</th><th scope="col">Total above 0</th></tr>
         </thead>
         <tbody>
           {a.flatMap((values, l) => Array.from(values, (v, j) => {

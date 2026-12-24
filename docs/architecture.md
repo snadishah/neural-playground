@@ -8,7 +8,7 @@ flowchart LR
     UI[React controls] --> Store[Zustand store]
     Store --> Canvas[Canvas surface]
     Store --> SVG[SVG network and curves]
-    Store --> TraceView[Trace and KaTeX]
+    Store --> TraceView[Follow a dot and KaTeX]
   end
   subgraph Worker
     Controller --> Engine[Float64 engine]
@@ -33,13 +33,14 @@ flowchart LR
 | `src/worker` | Protocol, scheduling, worker entry, client | engine |
 | `src/records` | Checkpoints, run library, preferences | engine, setup |
 | `src/state` | Store, actions, view geometry | all of the above |
-| `src/views`, `src/lessons`, `src/labs` | Interface | store |
+| `src/pages` | One file per tab | views, lessons, labs |
+| `src/views`, `src/lessons`, `src/labs` | The parts pages are built from | store |
 | `src/theme` | Tokens and styles | nothing |
 | `src/dev` | Worst-case fixtures, development only | store types |
 
 ## Decisions
 
-**One update rule.** Training and Trace call the same `updateParameter` function. Trace cannot drift from what the optimizer does, and Apply one batch compares every parameter with the prediction bit for bit.
+**One update rule.** Training and Follow a dot call the same `updateParameter` function. The explanation cannot drift from what the optimizer does, and Make this change compares every parameter with the prediction bit for bit.
 
 **Two-phase updates.** An update is staged, checked for nonfinite values and only then committed. A bad batch changes nothing, and the last good state is offered instead.
 

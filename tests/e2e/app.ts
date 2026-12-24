@@ -1,8 +1,14 @@
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import type { State } from '../../src/state/store.ts';
 
-const HOME: Record<string, 'Data' | 'Learning'> = {
-  Points: 'Data', Noise: 'Data', 'Training share': 'Data', Seed: 'Data', 'Learning rate': 'Learning', 'Batch size': 'Learning', 'L2 penalty': 'Learning',
+const PAGES = {
+  start: 'Start here', train: 'Train', inside: 'Look inside', why: 'Follow a dot', change: 'Change it', experiments: 'Experiments', compare: 'Compare',
+} as const;
+type PageId = keyof typeof PAGES;
+
+const HOME: Record<string, 'The dots' | 'How it learns'> = {
+  'Number of dots': 'The dots', Messiness: 'The dots', 'Dots for practice': 'The dots', 'Shuffle number': 'The dots',
+  'Correction size': 'How it learns', 'Dots per correction': 'How it learns', Smoothing: 'How it learns',
 };
 
 /** Drives the app as a user would and reads the live state to confirm the consequence. */
@@ -11,7 +17,8 @@ export class App {
   constructor(page: Page) {
     this.page = page;
   }
-  async open(path = './'): Promise<void> {
+  /** Opens the Train page. Tests of the introduction pass './' instead. */
+  async open(path = './#train'): Promise<void> {
     await this.page.goto(path);
     await expect.poll(() => this.get((s) => s.phase)).toMatch(/idle|paused/);
     await expect.poll(() => this.get((s) => s.surface?.res)).toBe(161);
@@ -25,21 +32,32 @@ export class App {
   dialog(name: string): Locator {
     return this.page.getByRole('dialog', { name });
   }
-  /** Opens one of the setup panels in the control bar, unless it already is. */
-  async settings(name: 'Data' | 'Network' | 'Learning'): Promise<void> {
-    const chip = this.button(new RegExp(`^${name}\\b`));
-    if ((await chip.getAttribute('aria-expanded')) !== 'true') await chip.click();
-    await expect(this.page.getByRole('region', { name: `${name} settings` })).toBeVisible();
+  /** Presses a tab, unless its page is already open. */
+  async go(page: PageId): Promise<void> {
+    if ((await this.get((s) => s.tab)) === page) return;
+    await this.page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: PAGES[page], exact: true }).click();
+    await expect.poll(() => this.get((s) => s.tab)).toBe(page);
   }
-  /** Clicks an empty part of the page, which closes an open setup panel. */
-  async closeSettings(): Promise<void> {
-    await this.page.locator('.brand').click();
-    await expect(this.page.locator('.popover-panel')).toHaveCount(0);
+  async settings(name: 'The dots' | 'The network' | 'How it learns'): Promise<void> {
+    await this.go('change');
+    await this.choose('What to change', name);
+  }
+  /** Opens the extra ways to look at the map on the Train page. */
+  async tools(): Promise<void> {
+    await this.go('train');
+    const more = this.button('More ways to look');
+    if ((await more.getAttribute('aria-expanded')) !== 'true') await more.click();
   }
   async choose(group: string, option: string): Promise<void> {
-    if (group === 'Dataset') await this.settings('Data');
-    if (group === 'Optimizer') await this.settings('Learning');
+    if (group === 'Pattern') await this.settings('The dots');
+    if (group === 'Method') await this.settings('How it learns');
+    if (group === 'Map shape') await this.tools();
+    if (group === 'Network view') await this.go('inside');
     await this.page.getByRole('group', { name: group, exact: true }).getByRole('radio', { name: option, exact: true }).click();
+  }
+  async speed(value: 'slow' | 'steady' | 'max'): Promise<void> {
+    await this.go('train');
+    await this.page.getByLabel('Speed').selectOption(value);
   }
   async field(name: string, value: string): Promise<void> {
     await this.settings(HOME[name]!);
@@ -55,17 +73,28 @@ export class App {
     for (let i = 0; i < times; i++) await slider.press(key);
   }
   async trainFor(epochs: number): Promise<void> {
+    await this.go('train');
     await this.button('Train').click();
     await this.page.waitForFunction((n) => (window.neuralPlayground!.state.frame?.epoch ?? 0) >= n, epochs);
     await this.button('Pause').click();
     await expect.poll(() => this.get((s) => s.phase)).toBe('paused');
   }
   async steps(n: number): Promise<void> {
+    await this.go('train');
     const from = await this.step();
     for (let i = 0; i < n; i++) {
-      await this.button('Step batch').click();
+      await this.button('One small step').click();
       await expect.poll(() => this.step()).toBe(from + i + 1);
     }
+  }
+  /** Follows the chosen dot, or one the app picks. */
+  async follow(): Promise<void> {
+    await this.go('why');
+    await this.button(/^(Pick one for me|Follow this dot)$/).click();
+    await expect.poll(() => this.get((s) => s.trace !== null)).toBe(true);
+  }
+  async lastStep(): Promise<void> {
+    await this.button('8 Change the line').click();
   }
   step(): Promise<number> {
     return this.get((s) => s.frame?.step ?? -1);
@@ -77,7 +106,7 @@ export class App {
   async setup(): Promise<State['setup']> {
     return (await this.page.waitForFunction(() => window.neuralPlayground!.state.frame?.setup)).jsonValue() as Promise<State['setup']>;
   }
-  /** Client coordinates of a dataset point. */
+  /** Client coordinates of a dot on the open map. */
   async pointAt(k: number): Promise<{ x: number; y: number }> {
     const box = (await this.page.getByTestId('surface').boundingBox())!;
     const spot = await this.page.evaluate(([index, side]) => {

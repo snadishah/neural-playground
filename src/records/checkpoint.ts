@@ -31,7 +31,7 @@ export const TuningEventSchema = v.object({
 export type TuningEvent = Readonly<v.InferOutput<typeof TuningEventSchema>>;
 
 export const CheckpointSchema = v.object({
-  format: v.literal(CHECKPOINT_FORMAT, 'This is not a Neural Playground checkpoint'),
+  format: v.literal(CHECKPOINT_FORMAT, 'This is not a run saved by Neural Playground'),
   version: v.literal(CHECKPOINT_VERSION),
   state: v.object({
     setup: SetupSchema,
@@ -70,17 +70,17 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 /** Accepts untrusted data. Never evaluates anything it contains. */
 export function parseCheckpoint(input: unknown): Parsed<Checkpoint> {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
-    return fail('The file does not contain a checkpoint object');
+    return fail('This is not a run saved by Neural Playground');
   }
   let raw = input as Raw;
-  if (raw.format !== CHECKPOINT_FORMAT) return fail('This is not a Neural Playground checkpoint');
-  if (typeof raw.version !== 'number') return fail('The checkpoint has no version number');
+  if (raw.format !== CHECKPOINT_FORMAT) return fail('This is not a run saved by Neural Playground');
+  if (typeof raw.version !== 'number') return fail('The file has no version number');
   if (raw.version > CHECKPOINT_VERSION) {
-    return fail(`This checkpoint uses format ${raw.version}; this app reads up to ${CHECKPOINT_VERSION}`);
+    return fail(`This file uses format ${raw.version}; this app reads up to ${CHECKPOINT_VERSION}`);
   }
   while (raw.version !== CHECKPOINT_VERSION) {
     const migrate = MIGRATIONS[raw.version as number];
-    if (!migrate) return fail(`Checkpoint format ${String(raw.version)} is not supported`);
+    if (!migrate) return fail(`File format ${String(raw.version)} is not supported`);
     raw = migrate(raw);
   }
   const result = v.safeParse(CheckpointSchema, raw);
@@ -93,11 +93,11 @@ export function parseCheckpoint(input: unknown): Parsed<Checkpoint> {
 }
 
 export function parseCheckpointText(text: string): Parsed<Checkpoint> {
-  if (text.length > MAX_FILE_BYTES) return fail('The file is larger than 5 MB, so it is not a checkpoint');
+  if (text.length > MAX_FILE_BYTES) return fail('The file is larger than 5 MB, so it is not a saved run');
   try {
     return parseCheckpoint(JSON.parse(text));
   } catch {
-    return fail('The file is not valid JSON');
+    return fail('The file is damaged, or is not a saved run');
   }
 }
 
