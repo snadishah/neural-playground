@@ -26,4 +26,5 @@ jobs:
           path: |
             test-results
             .artifacts
+          include-hidden-files: true
           retention-days: 7
