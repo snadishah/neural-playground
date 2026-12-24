@@ -24,7 +24,7 @@ npx pnpm@12.30.1 install --frozen-lockfile
 npx pnpm@12.30.1 dev
 ```
 
-Then open the address it prints.
+Keep that window open and go to the address it prints, usually <http://localhost:5173>. The app stops when the window closes.
 
 **Fastest interesting result:** add `#setup=1&data=xor&n=200&noise=0&layers=0&lr=0.03` to the address and press Train. The network has no hidden layer, so it draws one straight line and stalls near a coin flip. Add a layer and it solves the problem.
 
@@ -134,4 +134,4 @@ To see the interface under pressure, open the development server with `?data=wor
 
 ## License
 
-The owner has not chosen a license yet, so no reuse rights are granted. Bundled packages and fonts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE). Bundled packages and fonts keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

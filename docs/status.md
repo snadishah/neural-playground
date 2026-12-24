@@ -6,7 +6,7 @@ Engine, interface, unit pictures, rewinding, 3D landscape, Trace, comparison, sa
 
 ## Left
 
-- Owner decisions: license, hosting the built site, pilot.
+- Owner decisions: hosting the built site, pilot.
 - A check on a physical phone and with a screen reader user.
 
 ## Resume

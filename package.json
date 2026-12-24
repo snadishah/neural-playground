@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "description": "Watch a small neural network learn, then verify exactly why one weight moved.",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.30.1",
   "engines": {
