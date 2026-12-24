@@ -84,7 +84,7 @@ Two moons, default settings, 100 epochs, seeds 1 to 10. Median, with the full ra
 
 One of the ten seeds keeps the default network near the linear result, which is why its range is wide. It is left in.
 
-Speed on an Apple M1 with 8 GB, in headless Chromium:
+Speed on an Apple M1 with 8 GB, in headless Chromium, measured before the interface was redesigned on 24 December 2026:
 
 | | Pause p95 | Frame p95 | Updates per second |
 | --- | --- | --- | --- |
